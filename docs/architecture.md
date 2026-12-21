@@ -34,7 +34,7 @@ Profiles can be selected by exact client IP or CIDR for UDP, TCP, and DoT client
 - Forwarding resolver only; not a full recursive resolver.
 - No DNSSEC validation.
 - No DoQ listener.
-- Upstream transport supports UDP, TCP, and certificate-verified DNS-over-TLS; DNS-over-HTTPS upstream transport is not yet implemented.
+- Upstream transport supports UDP, TCP, certificate-verified DNS-over-TLS, and certificate-verified DNS-over-HTTPS.
 - UDP/TCP/DoT profiles still use source IP; bearer-token identity is currently available only for DoH.
 - No signed remote configuration distribution.
 - Built-in rate limits are basic abuse controls, not a substitute for edge DDoS protection or capacity planning.
