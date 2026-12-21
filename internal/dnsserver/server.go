@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -21,6 +22,12 @@ import (
 	"github.com/miekg/dns"
 )
 
+type clientNetworkProfile struct {
+	network  *net.IPNet
+	profileID string
+	prefixBits int
+}
+
 type runtimeConfig struct {
 	upstreams      []string
 	network        string
@@ -28,6 +35,7 @@ type runtimeConfig struct {
 	rules          filtering.Rules
 	profileRules   map[string]filtering.Rules
 	clientProfiles map[string]string
+	clientNetworks []clientNetworkProfile
 	deviceTokens   map[string]string
 	cache          *cache.Cache
 	semaphore      chan struct{}
@@ -87,6 +95,7 @@ func buildRuntimeConfig(cfg config.Config) *runtimeConfig {
 		rules:          filtering.New(globalBlocked, globalAllowed),
 		profileRules:   make(map[string]filtering.Rules, len(cfg.Profiles)),
 		clientProfiles: make(map[string]string, len(cfg.ClientProfiles)),
+		clientNetworks: make([]clientNetworkProfile, 0, len(cfg.ClientProfiles)),
 		deviceTokens:   make(map[string]string, len(cfg.DeviceTokens)),
 		semaphore:      make(chan struct{}, maxConcurrent),
 		limiter:        ratelimit.New(cfg.RateLimitPerSecond, cfg.RateLimitBurst, cfg.RateLimitMaxClients),
@@ -99,11 +108,26 @@ func buildRuntimeConfig(cfg config.Config) *runtimeConfig {
 		state.profileRules[id] = filtering.New(blocked, allowed)
 	}
 	for client, profile := range cfg.ClientProfiles {
-		ip := net.ParseIP(client)
-		if ip != nil {
+		if ip := net.ParseIP(client); ip != nil {
 			state.clientProfiles[ip.String()] = profile
+			continue
+		}
+		ip, network, err := net.ParseCIDR(client)
+		if err == nil {
+			ones, _ := network.Mask.Size()
+			if ip.To4() != nil {
+				network.IP = ip.To4()
+			} else {
+				network.IP = ip
+			}
+			state.clientNetworks = append(state.clientNetworks, clientNetworkProfile{
+				network: network, profileID: profile, prefixBits: ones,
+			})
 		}
 	}
+	sort.Slice(state.clientNetworks, func(i, j int) bool {
+		return state.clientNetworks[i].prefixBits > state.clientNetworks[j].prefixBits
+	})
 	for tokenHash, profile := range cfg.DeviceTokens {
 		state.deviceTokens[strings.ToLower(tokenHash)] = profile
 	}
@@ -234,12 +258,17 @@ func rulesForClient(state *runtimeConfig, remote net.Addr, profileID string) fil
 	if ip == nil {
 		return state.rules
 	}
-	clientProfileID := state.clientProfiles[ip.String()]
-	if clientProfileID == "" {
-		return state.rules
+	if clientProfileID := state.clientProfiles[ip.String()]; clientProfileID != "" {
+		if rules, exists := state.profileRules[clientProfileID]; exists {
+			return rules
+		}
 	}
-	if rules, exists := state.profileRules[clientProfileID]; exists {
-		return rules
+	for _, mapping := range state.clientNetworks {
+		if mapping.network.Contains(ip) {
+			if rules, exists := state.profileRules[mapping.profileID]; exists {
+				return rules
+			}
+		}
 	}
 	return state.rules
 }
