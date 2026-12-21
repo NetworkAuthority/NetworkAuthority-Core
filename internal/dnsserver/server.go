@@ -2,6 +2,7 @@ package dnsserver
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"log"
@@ -121,12 +122,16 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 		}
 	}
 
-	client := &dns.Client{Net: h.network, Timeout: h.timeout}
 	var response *dns.Msg
 	var lastErr error
 	start := int(h.nextUpstream.Add(1)-1) % len(h.upstreams)
 	for offset := 0; offset < len(h.upstreams); offset++ {
 		upstream := h.upstreams[(start+offset)%len(h.upstreams)]
+		client := &dns.Client{Net: h.network, Timeout: h.timeout}
+		if h.network == "tcp-tls" {
+			host, _, _ := net.SplitHostPort(upstream)
+			client.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
+		}
 		attemptCtx, cancel := context.WithTimeout(context.Background(), h.timeout)
 		answer, _, err := client.ExchangeContext(attemptCtx, req, upstream)
 		cancel()
