@@ -3,7 +3,7 @@
 ## Local setup
 
 1. Copy `config.docker.example.json` to `config.docker.json`.
-2. Create a `lists` directory and add optional `blocklist.txt` and `allowlist.txt` files.
+2. Create a `lists` directory. If you want to use local rule files, create the files and add their relative paths to `blocklist_files` and `allowlist_files` in the config.
 3. Start the resolver:
 
 ```sh
