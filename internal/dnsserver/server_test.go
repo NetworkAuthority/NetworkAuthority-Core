@@ -1,11 +1,16 @@
 package dnsserver
 
 import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
+	"time"
 	"testing"
 
 	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/config"
@@ -308,5 +313,85 @@ func TestCIDRProfilesUseLongestPrefix(t *testing.T) {
 	exact := rulesForClient(state, testAddr("192.0.2.70:53000"), "")
 	if !exact.IsBlocked("family.example.") || exact.IsBlocked("school.example.") {
 		t.Fatal("exact IP mapping should take precedence over CIDR mappings")
+	}
+}
+
+func TestDoHUpstreamExchangeUsesVerifiedHTTPSAndDNSWireFormat(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %s, want POST", r.Method)
+		}
+		if r.Header.Get("Content-Type") != "application/dns-message" ||
+			r.Header.Get("Accept") != "application/dns-message" {
+			t.Errorf("missing DNS message content headers: %#v", r.Header)
+		}
+		packet, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request: %v", err)
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		query := new(dns.Msg)
+		if err := query.Unpack(packet); err != nil {
+			t.Errorf("unpack request: %v", err)
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		answer := new(dns.Msg)
+		answer.SetReply(query)
+		answer.Answer = []dns.RR{&dns.A{
+			Hdr: dns.RR_Header{Name: query.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+			A:   net.ParseIP("192.0.2.80").To4(),
+		}}
+		wire, err := answer.Pack()
+		if err != nil {
+			t.Errorf("pack response: %v", err)
+			http.Error(w, "server error", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/dns-message")
+		_, _ = w.Write(wire)
+	}))
+	defer server.Close()
+
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	client := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{
+			MinVersion: tls.VersionTLS12, RootCAs: roots,
+		}},
+	}
+	query := new(dns.Msg)
+	query.SetQuestion("doh-upstream.example.", dns.TypeA)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	answer, err := exchangeDoHUpstream(ctx, query, server.URL, client)
+	if err != nil {
+		t.Fatalf("DoH upstream exchange failed: %v", err)
+	}
+	if !answer.Response || answer.Id != query.Id || len(answer.Answer) != 1 {
+		t.Fatalf("unexpected DoH upstream answer: %#v", answer)
+	}
+}
+
+func TestDoHUpstreamRejectsWrongResponseContentType(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("not DNS"))
+	}))
+	defer server.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	client := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{
+			MinVersion: tls.VersionTLS12, RootCAs: roots,
+		}},
+	}
+	query := new(dns.Msg)
+	query.SetQuestion("doh-upstream.example.", dns.TypeA)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := exchangeDoHUpstream(ctx, query, server.URL, client); err == nil {
+		t.Fatal("wrong DoH content type should be rejected")
 	}
 }
