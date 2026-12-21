@@ -41,9 +41,11 @@ func TestDoHPostReturnsDNSMessage(t *testing.T) {
 }
 
 func TestDoHGetAndRequestValidation(t *testing.T) {
-	dnsHandler := NewDoHHandler(NewHandler(config.Defaults(), nil))
+	cfg := config.Defaults()
+	cfg.BlockedDomains = []string{"ads.example"}
+	dnsHandler := NewDoHHandler(NewHandler(cfg, nil))
 	query := new(dns.Msg)
-	query.SetQuestion("example.com.", dns.TypeA)
+	query.SetQuestion("banner.ads.example.", dns.TypeA)
 	packet, err := query.Pack()
 	if err != nil {
 		t.Fatal(err)
@@ -52,8 +54,15 @@ func TestDoHGetAndRequestValidation(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/dns-query?dns="+encoded, nil)
 	response := httptest.NewRecorder()
 	dnsHandler.ServeHTTP(response, request)
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("valid query without upstream should be DNS-level SERVFAIL, got HTTP %d", response.Code)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.Code)
+	}
+	message := new(dns.Msg)
+	if err := message.Unpack(response.Body.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if message.Rcode != dns.RcodeNameError {
+		t.Fatalf("rcode = %d, want NXDOMAIN", message.Rcode)
 	}
 
 	badType := httptest.NewRequest(http.MethodPost, "/dns-query", bytes.NewReader(packet))
