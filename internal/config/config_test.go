@@ -132,3 +132,14 @@ func TestDeviceTokenHashesAreUniqueIgnoringHexCase(t *testing.T) {
 		t.Fatal("case-duplicate token hashes should be rejected")
 	}
 }
+
+func TestCheckedInConfigExamplesValidate(t *testing.T) {
+	for _, path := range []string{
+		filepath.Join("..", "..", "config.example.json"),
+		filepath.Join("..", "..", "config.docker.example.json"),
+	} {
+		if _, err := Load(path); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
