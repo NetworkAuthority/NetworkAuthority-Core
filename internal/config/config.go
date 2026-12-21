@@ -17,34 +17,34 @@ type Profile struct {
 }
 
 type Config struct {
-	Listen          string             `json:"listen"`
-	Upstream        string             `json:"upstream"`
-	Upstreams       []string           `json:"upstreams,omitempty"`
-	UpstreamNetwork string             `json:"upstream_network"`
-	HealthListen    string             `json:"health_listen"`
-	DoHListen       string             `json:"doh_listen,omitempty"`
-	DoTListen       string             `json:"dot_listen,omitempty"`
-	TLSCertFile     string             `json:"tls_cert_file,omitempty"`
-	TLSKeyFile      string             `json:"tls_key_file,omitempty"`
-	TimeoutSeconds  int                `json:"timeout_seconds"`
-	CacheEnabled    bool               `json:"cache_enabled"`
-	CacheMaxEntries int                `json:"cache_max_entries"`
-	MaxConcurrentQueries int           `json:"max_concurrent_queries"`
-	BlockedDomains  []string           `json:"blocked_domains"`
-	AllowedDomains  []string           `json:"allowed_domains"`
-	Profiles        map[string]Profile `json:"profiles,omitempty"`
-	ClientProfiles  map[string]string  `json:"client_profiles,omitempty"`
+	Listen               string             `json:"listen"`
+	Upstream             string             `json:"upstream"`
+	Upstreams            []string           `json:"upstreams,omitempty"`
+	UpstreamNetwork      string             `json:"upstream_network"`
+	HealthListen         string             `json:"health_listen"`
+	DoHListen            string             `json:"doh_listen,omitempty"`
+	DoTListen            string             `json:"dot_listen,omitempty"`
+	TLSCertFile          string             `json:"tls_cert_file,omitempty"`
+	TLSKeyFile           string             `json:"tls_key_file,omitempty"`
+	TimeoutSeconds       int                `json:"timeout_seconds"`
+	CacheEnabled         bool               `json:"cache_enabled"`
+	CacheMaxEntries      int                `json:"cache_max_entries"`
+	MaxConcurrentQueries int                `json:"max_concurrent_queries"`
+	BlockedDomains       []string           `json:"blocked_domains"`
+	AllowedDomains       []string           `json:"allowed_domains"`
+	Profiles             map[string]Profile `json:"profiles,omitempty"`
+	ClientProfiles       map[string]string  `json:"client_profiles,omitempty"`
 }
 
 func Defaults() Config {
 	return Config{
-		Listen:          "127.0.0.1:5353",
-		Upstream:        "9.9.9.9:53",
-		UpstreamNetwork: "udp",
-		HealthListen:    "127.0.0.1:8080",
-		TimeoutSeconds:  4,
-		CacheEnabled:    true,
-		CacheMaxEntries: 10000,
+		Listen:               "127.0.0.1:5353",
+		Upstream:             "9.9.9.9:53",
+		UpstreamNetwork:      "udp",
+		HealthListen:         "127.0.0.1:8080",
+		TimeoutSeconds:       4,
+		CacheEnabled:         true,
+		CacheMaxEntries:      10000,
 		MaxConcurrentQueries: 1024,
 	}
 }
@@ -184,7 +184,8 @@ func validateAddress(address string, allowEmptyHost bool) error {
 func validateDomains(domains []string) error {
 	for _, domain := range domains {
 		name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
-		if name == "" || len(name) > 253 || strings.ContainsAny(name, " /\\\t\r\n") {
+		if name == "" || len(name) > 253 || strings.ContainsAny(name, " /\	
+") {
 			return fmt.Errorf("invalid domain %q", domain)
 		}
 		for _, label := range strings.Split(name, ".") {
