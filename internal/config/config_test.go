@@ -1,0 +1,66 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestDefaultsValidate(t *testing.T) {
+	if err := Defaults().Validate(); err != nil {
+		t.Fatalf("defaults should validate: %v", err)
+	}
+}
+
+func TestValidateRejectsBadUpstreamAndProfile(t *testing.T) {
+	tests := []struct {
+		name string
+		edit func(*Config)
+	}{
+		{"bad upstream port", func(c *Config) { c.Upstream = "9.9.9.9:99999" }},
+		{"missing upstream host", func(c *Config) { c.Upstream = ":53" }},
+		{"unknown client profile", func(c *Config) { c.ClientProfiles = map[string]string{"192.0.2.1": "missing"} }},
+		{"invalid client address", func(c *Config) { c.Profiles = map[string]Profile{"home": {}}; c.ClientProfiles = map[string]string{"not-an-ip": "home"} }},
+		{"invalid domain", func(c *Config) { c.BlockedDomains = []string{"bad domain"} }},
+		{"cache size", func(c *Config) { c.CacheMaxEntries = 0 }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := Defaults()
+			test.edit(&cfg)
+			if err := cfg.Validate(); err == nil {
+				t.Fatal("expected validation error")
+			}
+		})
+	}
+}
+
+func TestLoadRejectsUnknownFieldsAndTrailingJSON(t *testing.T) {
+	for name, body := range map[string]string{
+		"unknown":  `{"listen":"127.0.0.1:5353","unexpected":true}`,
+		"trailing": `{"listen":"127.0.0.1:5353"} {}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.json")
+			if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(path); err == nil {
+				t.Fatal("expected load error")
+			}
+		})
+	}
+}
+
+func TestEffectiveUpstreams(t *testing.T) {
+	cfg := Defaults()
+	cfg.Upstreams = []string{"1.1.1.1:53", "8.8.8.8:53"}
+	if got := cfg.EffectiveUpstreams(); len(got) != 2 || got[0] != "1.1.1.1:53" {
+		t.Fatalf("unexpected upstreams: %#v", got)
+	}
+	cfg.Upstreams = nil
+	if got := cfg.EffectiveUpstreams(); len(got) != 1 || !strings.Contains(got[0], "9.9.9.9") {
+		t.Fatalf("legacy upstream fallback failed: %#v", got)
+	}
+}
