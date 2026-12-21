@@ -1,0 +1,11 @@
+.git
+.github
+**/*.pem
+**/*.key
+**/*.crt
+config.json
+config.docker.json
+lists/
+certs/
+*.log
+coverage/
