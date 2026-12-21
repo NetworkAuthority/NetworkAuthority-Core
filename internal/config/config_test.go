@@ -122,3 +122,13 @@ func TestClientProfilesAcceptCIDRAndRejectDuplicateNetworks(t *testing.T) {
 		t.Fatal("duplicate normalized CIDR networks should be rejected")
 	}
 }
+
+func TestDeviceTokenHashesAreUniqueIgnoringHexCase(t *testing.T) {
+	cfg := Defaults()
+	cfg.Profiles = map[string]Profile{"home": {}}
+	lower := strings.Repeat("a", 64)
+	cfg.DeviceTokens = map[string]string{lower: "home", strings.ToUpper(lower): "home"}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("case-duplicate token hashes should be rejected")
+	}
+}
