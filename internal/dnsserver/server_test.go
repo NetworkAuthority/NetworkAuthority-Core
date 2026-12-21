@@ -32,12 +32,21 @@ func TestAllowedDomainIsForwarded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	upstream := &dns.Server{PacketConn: packetConn, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, req *dns.Msg) {
-		response := new(dns.Msg)
-		response.SetReply(req)
-		response.Answer = append(response.Answer, &dns.A{Hdr: dns.RR_Header{Name: req.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 30}, A: net.ParseIP("192.0.2.10").To4()})
-		_ = w.WriteMsg(response)
-	})}
+	upstream := &dns.Server{
+		PacketConn: packetConn,
+		Handler: dns.HandlerFunc(func(w dns.ResponseWriter, req *dns.Msg) {
+			response := new(dns.Msg)
+			response.SetReply(req)
+			response.Answer = append(response.Answer, &dns.A{
+				Hdr: dns.RR_Header{
+					Name: req.Question[0].Name, Rrtype: dns.TypeA,
+					Class: dns.ClassINET, Ttl: 30,
+				},
+				A: net.ParseIP("192.0.2.10").To4(),
+			})
+			_ = w.WriteMsg(response)
+		}),
+	}
 	go func() { _ = upstream.ActivateAndServe() }()
 	t.Cleanup(func() { _ = upstream.Shutdown() })
 
@@ -60,14 +69,14 @@ type recordingWriter struct {
 	message *dns.Msg
 }
 
-func (w *recordingWriter) LocalAddr() net.Addr         { return testAddr("local") }
-func (w *recordingWriter) RemoteAddr() net.Addr        { return testAddr("remote") }
-func (w *recordingWriter) WriteMsg(msg *dns.Msg) error { w.message = msg; return nil }
-func (w *recordingWriter) Write([]byte) (int, error)   { return 0, nil }
-func (w *recordingWriter) Close() error                { return nil }
-func (w *recordingWriter) TsigStatus() error           { return nil }
-func (w *recordingWriter) TsigTimersOnly(bool)          {}
-func (w *recordingWriter) Hijack()                      {}
+func (w *recordingWriter) LocalAddr() net.Addr          { return testAddr("local") }
+func (w *recordingWriter) RemoteAddr() net.Addr         { return testAddr("remote") }
+func (w *recordingWriter) WriteMsg(msg *dns.Msg) error  { w.message = msg; return nil }
+func (w *recordingWriter) Write([]byte) (int, error)    { return 0, nil }
+func (w *recordingWriter) Close() error                 { return nil }
+func (w *recordingWriter) TsigStatus() error            { return nil }
+func (w *recordingWriter) TsigTimersOnly(bool)           {}
+func (w *recordingWriter) Hijack()                       {}
 
 type testAddr string
 
