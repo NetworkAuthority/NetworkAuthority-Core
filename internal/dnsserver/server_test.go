@@ -252,3 +252,29 @@ func TestReloadEndpointRequiresLoopbackPost(t *testing.T) {
 		t.Fatalf("loopback POST status = %d, reload calls = %d", postResponse.Code, calls)
 	}
 }
+
+func TestDNSRateLimitRejectsExcessRequests(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.RateLimitPerSecond = 1
+	cfg.RateLimitBurst = 1
+	cfg.BlockedDomains = []string{"blocked.example"}
+	handler := NewHandler(cfg, log.New(discardWriter{}, "", 0))
+	for i := 0; i < 2; i++ {
+		request := new(dns.Msg)
+		request.SetQuestion("blocked.example.", dns.TypeA)
+		recorder := &recordingWriter{remote: testAddr("192.0.2.99:53000")}
+		handler.ServeDNS(recorder, request)
+		if recorder.message == nil {
+			t.Fatal("expected a DNS response")
+		}
+		if i == 0 && recorder.message.Rcode != dns.RcodeNameError {
+			t.Fatalf("first request rcode = %d, want NXDOMAIN", recorder.message.Rcode)
+		}
+		if i == 1 && recorder.message.Rcode != dns.RcodeRefused {
+			t.Fatalf("second request rcode = %d, want REFUSED", recorder.message.Rcode)
+		}
+	}
+	if got := handler.Statistics().RateLimited; got != 1 {
+		t.Fatalf("rate limited = %d, want 1", got)
+	}
+}
