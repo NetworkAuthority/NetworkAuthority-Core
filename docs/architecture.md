@@ -27,7 +27,7 @@ TLS listeners require a certificate and private key. Private keys must never be 
 
 Configuration is loaded from a local JSON file at process start. Unknown fields, invalid addresses, invalid domain rules, missing upstreams, invalid profile references, and unreasonable cache/upstream limits are rejected before startup.
 
-Profiles currently select by client source IP. This works only when the resolver sees the actual client address. It cannot uniquely identify devices hidden behind a shared NAT, and source-IP mapping is not a substitute for authenticated device identity. A future control plane should issue revocable device credentials and distribute signed, versioned policy snapshots.
+Profiles can be selected by client source IP for UDP, TCP, and DoT clients. DoH additionally supports bearer device tokens: the configuration stores SHA-256 token digests mapped to profile IDs, while clients present the raw high-entropy token in the HTTPS Authorization header. Unknown bearer tokens are rejected. IP mapping works only when the resolver sees the actual client address and cannot uniquely identify devices hidden behind a shared NAT. Token revocation is currently performed by removing the digest from configuration; the future control plane should issue, rotate, and revoke device credentials and distribute signed, versioned policy snapshots.
 
 ## Current limitations
 
