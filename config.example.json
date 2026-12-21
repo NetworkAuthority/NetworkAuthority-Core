@@ -36,5 +36,6 @@
   },
   "client_profiles": {
     "192.0.2.25": "family"
-  }
+  },
+  "device_tokens": {}
 }
