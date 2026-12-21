@@ -209,7 +209,9 @@ func (c Config) Validate() error {
 	}
 	for clientIP, profileID := range c.ClientProfiles {
 		if net.ParseIP(clientIP) == nil {
-			return fmt.Errorf("client_profiles key %q must be an IP address", clientIP)
+			if _, _, err := net.ParseCIDR(clientIP); err != nil {
+				return fmt.Errorf("client_profiles key %q must be an IP address or CIDR", clientIP)
+			}
 		}
 		if _, exists := c.Profiles[profileID]; !exists {
 			return fmt.Errorf("client %q references unknown profile %q", clientIP, profileID)
