@@ -2,7 +2,9 @@ package dnsserver
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -25,6 +27,7 @@ type Handler struct {
 	rules          filtering.Rules
 	profileRules   map[string]filtering.Rules
 	clientProfiles map[string]string
+	deviceTokens   map[string]string
 	cache          *cache.Cache
 	logger         *log.Logger
 	semaphore      chan struct{}
@@ -59,6 +62,7 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 		rules:          filtering.New(globalBlocked, globalAllowed),
 		profileRules:   make(map[string]filtering.Rules, len(cfg.Profiles)),
 		clientProfiles: make(map[string]string, len(cfg.ClientProfiles)),
+		deviceTokens:   make(map[string]string, len(cfg.DeviceTokens)),
 		logger:         logger,
 		semaphore:      make(chan struct{}, maxConcurrent),
 	}
@@ -75,6 +79,9 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 			handler.clientProfiles[ip.String()] = profile
 		}
 	}
+	for tokenHash, profile := range cfg.DeviceTokens {
+		handler.deviceTokens[strings.ToLower(tokenHash)] = profile
+	}
 	if cfg.CacheEnabled {
 		handler.cache = cache.New(cfg.CacheMaxEntries)
 	}
@@ -82,6 +89,10 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 }
 
 func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
+	h.serveDNS(w, req, "")
+}
+
+func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID string) {
 	h.queries.Add(1)
 	select {
 	case h.semaphore <- struct{}{}:
@@ -104,7 +115,7 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 		return
 	}
 
-	rules := h.rulesForClient(w.RemoteAddr())
+	rules := h.rulesForClient(w.RemoteAddr(), profileID)
 	if rules.IsBlocked(question.Name) {
 		h.blocked.Add(1)
 		response := new(dns.Msg)
@@ -173,7 +184,12 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	}
 }
 
-func (h *Handler) rulesForClient(remote net.Addr) filtering.Rules {
+func (h *Handler) rulesForClient(remote net.Addr, profileID string) filtering.Rules {
+	if profileID != "" {
+		if rules, exists := h.profileRules[profileID]; exists {
+			return rules
+		}
+	}
 	if remote == nil {
 		return h.rules
 	}
@@ -241,4 +257,17 @@ func categoryDomains(selected []string, categories map[string][]string) []string
 		domains = append(domains, categories[category]...)
 	}
 	return domains
+}
+
+func (h *Handler) resolveDoHAuthorization(header string) (string, bool) {
+	if strings.TrimSpace(header) == "" {
+		return "", true
+	}
+	parts := strings.Fields(header)
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+		return "", false
+	}
+	digest := sha256.Sum256([]byte(parts[1]))
+	profileID, exists := h.deviceTokens[hex.EncodeToString(digest[:])]
+	return profileID, exists
 }
