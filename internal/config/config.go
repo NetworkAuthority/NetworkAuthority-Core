@@ -209,6 +209,9 @@ func (c Config) Validate() error {
 			return fmt.Errorf("device token references unknown profile %q", profileID)
 		}
 	}
+	if len(c.BlocklistFiles)+len(c.AllowlistFiles) > 64 {
+		return errors.New("no more than 64 rule files may be configured")
+	}
 	for _, listPath := range append(append([]string(nil), c.BlocklistFiles...), c.AllowlistFiles...) {
 		if strings.TrimSpace(listPath) == "" {
 			return errors.New("blocklist and allowlist file paths cannot be empty")
