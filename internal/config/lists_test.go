@@ -51,7 +51,7 @@ func TestLoadRejectsOversizedConfigAndMalformedRule(t *testing.T) {
 	}
 
 	rules := filepath.Join(dir, "bad-rules.txt")
-	if err := os.WriteFile(rules, []byte("not a valid domain name\n"), 0600); err != nil {
+	if err := os.WriteFile(rules, []byte("bad_domain.example\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	configPath := filepath.Join(dir, "config.json")
