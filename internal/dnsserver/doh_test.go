@@ -126,3 +126,50 @@ func TestDoHRejectsUnknownBearerToken(t *testing.T) {
 		t.Fatalf("status = %d, want 401", response.Code)
 	}
 }
+
+func TestDoHRateLimitBucketsArePerDeviceToken(t *testing.T) {
+	tokenA := "device-a-secret"
+	tokenB := "device-b-secret"
+	hashA := sha256.Sum256([]byte(tokenA))
+	hashB := sha256.Sum256([]byte(tokenB))
+	cfg := config.Defaults()
+	cfg.Profiles = map[string]config.Profile{"home": {}}
+	cfg.DeviceTokens = map[string]string{
+		hex.EncodeToString(hashA[:]): "home",
+		hex.EncodeToString(hashB[:]): "home",
+	}
+	cfg.RateLimitPerSecond = 1
+	cfg.RateLimitBurst = 1
+	doh := NewDoHHandler(NewHandler(cfg, nil))
+
+	send := func(token string) int {
+		query := new(dns.Msg)
+		query.SetQuestion("example.com.", dns.TypeA)
+		packet, err := query.Pack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPost, "/dns-query", bytes.NewReader(packet))
+		request.Header.Set("Content-Type", "application/dns-message")
+		request.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		doh.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("DoH status = %d, want 200", response.Code)
+		}
+		message := new(dns.Msg)
+		if err := message.Unpack(response.Body.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		return message.Rcode
+	}
+	if got := send(tokenA); got != dns.RcodeServerFailure {
+		t.Fatalf("first token A query rcode = %d, want upstream SERVFAIL", got)
+	}
+	if got := send(tokenA); got != dns.RcodeRefused {
+		t.Fatalf("second token A query rcode = %d, want REFUSED", got)
+	}
+	if got := send(tokenB); got != dns.RcodeServerFailure {
+		t.Fatalf("first token B query rcode = %d, want upstream SERVFAIL", got)
+	}
+}
