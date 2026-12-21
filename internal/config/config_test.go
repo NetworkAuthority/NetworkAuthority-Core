@@ -109,3 +109,16 @@ func TestDeviceTokenMustReferenceAProfileAndUseSHA256Hex(t *testing.T) {
 		t.Fatal("unknown profile should be rejected")
 	}
 }
+
+func TestClientProfilesAcceptCIDRAndRejectDuplicateNetworks(t *testing.T) {
+	cfg := Defaults()
+	cfg.Profiles = map[string]Profile{"family": {}, "school": {}}
+	cfg.ClientProfiles = map[string]string{"192.0.2.0/24": "family"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("CIDR client mapping should validate: %v", err)
+	}
+	cfg.ClientProfiles["192.0.2.5/24"] = "school"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("duplicate normalized CIDR networks should be rejected")
+	}
+}
