@@ -361,5 +361,11 @@ func validateUpstream(upstream, network string) error {
 		parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" || parsed.Opaque != "" {
 		return errors.New("must be a valid HTTPS DNS endpoint URL")
 	}
+	if port := parsed.Port(); port != "" {
+		number, err := strconv.Atoi(port)
+		if err != nil || number < 1 || number > 65535 {
+			return errors.New("HTTPS upstream port must be between 1 and 65535")
+		}
+	}
 	return nil
 }
