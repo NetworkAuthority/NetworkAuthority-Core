@@ -3,6 +3,8 @@ package dnsserver
 import (
 	"log"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 
@@ -187,5 +189,66 @@ func TestCategoryRulesApplyToProfiles(t *testing.T) {
 
 	if handler.rulesForClient(testAddr("192.0.2.77:53000"), "").IsBlocked("games.example.") {
 		t.Fatal("allowed category should not be blocked")
+	}
+}
+
+func TestUpdateConfigChangesPolicyAndRejectsInvalidConfig(t *testing.T) {
+	handler := NewHandler(config.Defaults(), log.New(discardWriter{}, "", 0))
+	next := config.Defaults()
+	next.BlockedDomains = []string{"newly-blocked.example"}
+	if err := handler.UpdateConfig(next); err != nil {
+		t.Fatalf("valid update failed: %v", err)
+	}
+	request := new(dns.Msg)
+	request.SetQuestion("newly-blocked.example.", dns.TypeA)
+	recorder := &recordingWriter{}
+	handler.ServeDNS(recorder, request)
+	if recorder.message == nil || recorder.message.Rcode != dns.RcodeNameError {
+		t.Fatalf("updated policy was not applied: %#v", recorder.message)
+	}
+
+	invalid := next
+	invalid.TimeoutSeconds = 0
+	if err := handler.UpdateConfig(invalid); err == nil {
+		t.Fatal("invalid configuration update should be rejected")
+	}
+	request = new(dns.Msg)
+	request.SetQuestion("newly-blocked.example.", dns.TypeA)
+	recorder = &recordingWriter{}
+	handler.ServeDNS(recorder, request)
+	if recorder.message == nil || recorder.message.Rcode != dns.RcodeNameError {
+		t.Fatal("rejected update must leave the previous policy active")
+	}
+}
+
+func TestReloadEndpointRequiresLoopbackPost(t *testing.T) {
+	calls := 0
+	handler := NewHealthHandler(NewHandler(config.Defaults(), nil), func() error {
+		calls++
+		return nil
+	})
+
+	getRequest := httptest.NewRequest(http.MethodGet, "/admin/reload", nil)
+	getRequest.RemoteAddr = "127.0.0.1:12345"
+	getResponse := httptest.NewRecorder()
+	handler.ServeHTTP(getResponse, getRequest)
+	if getResponse.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET status = %d, want 405", getResponse.Code)
+	}
+
+	remoteRequest := httptest.NewRequest(http.MethodPost, "/admin/reload", nil)
+	remoteRequest.RemoteAddr = "198.51.100.25:12345"
+	remoteResponse := httptest.NewRecorder()
+	handler.ServeHTTP(remoteResponse, remoteRequest)
+	if remoteResponse.Code != http.StatusForbidden {
+		t.Fatalf("remote status = %d, want 403", remoteResponse.Code)
+	}
+
+	postRequest := httptest.NewRequest(http.MethodPost, "/admin/reload", nil)
+	postRequest.RemoteAddr = "127.0.0.1:12345"
+	postResponse := httptest.NewRecorder()
+	handler.ServeHTTP(postResponse, postRequest)
+	if postResponse.Code != http.StatusOK || calls != 1 {
+		t.Fatalf("loopback POST status = %d, reload calls = %d", postResponse.Code, calls)
 	}
 }
