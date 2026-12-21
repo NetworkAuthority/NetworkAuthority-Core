@@ -1,6 +1,9 @@
 package filtering
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestRules(t *testing.T) {
 	rules := New(
