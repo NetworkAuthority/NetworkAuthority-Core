@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -146,8 +147,8 @@ func (c Config) Validate() error {
 			return errors.New("tls_cert_file and tls_key_file are required when DoH or DoT is enabled")
 		}
 	}
-	if c.UpstreamNetwork != "udp" && c.UpstreamNetwork != "tcp" && c.UpstreamNetwork != "tcp-tls" {
-		return errors.New("upstream_network must be udp, tcp, or tcp-tls")
+	if c.UpstreamNetwork != "udp" && c.UpstreamNetwork != "tcp" && c.UpstreamNetwork != "tcp-tls" && c.UpstreamNetwork != "https" {
+		return errors.New("upstream_network must be udp, tcp, tcp-tls, or https")
 	}
 	upstreams := c.EffectiveUpstreams()
 	if len(upstreams) == 0 {
@@ -158,7 +159,7 @@ func (c Config) Validate() error {
 	}
 	seen := make(map[string]struct{}, len(upstreams))
 	for _, upstream := range upstreams {
-		if err := validateAddress(upstream, false); err != nil {
+		if err := validateUpstream(upstream, c.UpstreamNetwork); err != nil {
 			return fmt.Errorf("invalid upstream %q: %w", upstream, err)
 		}
 		if _, exists := seen[upstream]; exists {
@@ -349,4 +350,16 @@ func listenerHostsOverlap(hostA, hostB string) bool {
 	ipA := net.ParseIP(hostA)
 	ipB := net.ParseIP(hostB)
 	return ipA != nil && ipB != nil && ipA.Equal(ipB)
+}
+
+func validateUpstream(upstream, network string) error {
+	if network != "https" {
+		return validateAddress(upstream, false)
+	}
+	parsed, err := url.Parse(strings.TrimSpace(upstream))
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") ||
+		parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" || parsed.Opaque != "" {
+		return errors.New("must be a valid HTTPS DNS endpoint URL")
+	}
+	return nil
 }
