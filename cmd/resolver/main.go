@@ -35,7 +35,7 @@ func main() {
 	errs := make(chan error, 5)
 	startDNS := func(name string, server *dns.Server) {
 		go func() {
-			logger.Printf("starting DNS over %s on %s", name, cfg.Listen)
+			logger.Printf("starting DNS over %s on %s", name, server.Addr)
 			if err := server.ListenAndServe(); err != nil && !stopping.Load() {
 				errs <- err
 			}
@@ -67,7 +67,7 @@ func main() {
 			log.Fatalf("load TLS certificate: %v", err)
 		}
 		tlsConfig := &tls.Config{
-			MinVersion: tls.VersionTLS12,
+			MinVersion:   tls.VersionTLS12,
 			Certificates: []tls.Certificate{certificate},
 		}
 		if cfg.DoTListen != "" {
