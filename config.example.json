@@ -13,6 +13,9 @@
   "tls_key_file": "",
   "timeout_seconds": 4,
   "max_concurrent_queries": 1024,
+  "rate_limit_per_second": 50,
+  "rate_limit_burst": 100,
+  "rate_limit_max_clients": 10000,
   "cache_enabled": true,
   "cache_max_entries": 10000,
   "categories": {
