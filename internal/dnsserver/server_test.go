@@ -3,6 +3,7 @@ package dnsserver
 import (
 	"log"
 	"net"
+	"sync/atomic"
 	"testing"
 
 	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/config"
@@ -68,7 +69,15 @@ func TestAllowedDomainIsForwarded(t *testing.T) {
 type recordingWriter struct {
 	dns.ResponseWriter
 	message *dns.Msg
+	remote  net.Addr
 }
+
+func (w *recordingWriter) RemoteAddr() net.Addr { return w.remote }
+
+type testAddr string
+
+func (a testAddr) Network() string { return "udp" }
+func (a testAddr) String() string  { return string(a) }
 
 func (w *recordingWriter) WriteMsg(msg *dns.Msg) error {
 	w.message = msg
@@ -78,3 +87,77 @@ func (w *recordingWriter) WriteMsg(msg *dns.Msg) error {
 type discardWriter struct{}
 
 func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func TestProfileRulesApplyToClientIP(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Profiles = map[string]config.Profile{
+		"family": {BlockedDomains: []string{"social.example"}},
+	}
+	cfg.ClientProfiles = map[string]string{"192.0.2.55": "family"}
+	handler := NewHandler(cfg, log.New(discardWriter{}, "", 0))
+	request := new(dns.Msg)
+	request.SetQuestion("chat.social.example.", dns.TypeA)
+	recorder := &recordingWriter{remote: testAddr("192.0.2.55:53000")}
+	handler.ServeDNS(recorder, request)
+	if recorder.message == nil || recorder.message.Rcode != dns.RcodeNameError {
+		t.Fatalf("expected profile block, got %#v", recorder.message)
+	}
+	if handler.Statistics().Blocked != 1 {
+		t.Fatal("expected blocked metric to increment")
+	}
+}
+
+func TestUpstreamFailoverAndCache(t *testing.T) {
+	packetConn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests atomic.Int32
+	upstream := &dns.Server{
+		PacketConn: packetConn,
+		Handler: dns.HandlerFunc(func(w dns.ResponseWriter, req *dns.Msg) {
+			requests.Add(1)
+			response := new(dns.Msg)
+			response.SetReply(req)
+			response.Answer = []dns.RR{&dns.A{
+				Hdr: dns.RR_Header{Name: req.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+				A: net.ParseIP("192.0.2.42").To4(),
+			}}
+			_ = w.WriteMsg(response)
+		}),
+	}
+	go func() { _ = upstream.ActivateAndServe() }()
+	t.Cleanup(func() { _ = upstream.Shutdown() })
+
+	cfg := config.Defaults()
+	cfg.Upstreams = []string{"127.0.0.1:1", packetConn.LocalAddr().String()}
+	cfg.TimeoutSeconds = 2
+	handler := NewHandler(cfg, log.New(discardWriter{}, "", 0))
+	for i := 0; i < 2; i++ {
+		request := new(dns.Msg)
+		request.SetQuestion("cached.example.", dns.TypeA)
+		recorder := &recordingWriter{}
+		handler.ServeDNS(recorder, request)
+		if recorder.message == nil || len(recorder.message.Answer) != 1 {
+			t.Fatalf("expected successful upstream response, got %#v", recorder.message)
+		}
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("upstream request count = %d, want 1", got)
+	}
+	if got := handler.Statistics().CacheHits; got != 1 {
+		t.Fatalf("cache hits = %d, want 1", got)
+	}
+}
+
+func TestMalformedQuestionReturnsFormatError(t *testing.T) {
+	handler := NewHandler(config.Defaults(), log.New(discardWriter{}, "", 0))
+	request := new(dns.Msg)
+	request.SetQuestion("one.example.", dns.TypeA)
+	request.Question = append(request.Question, dns.Question{Name: "two.example.", Qtype: dns.TypeA, Qclass: dns.ClassINET})
+	recorder := &recordingWriter{}
+	handler.ServeDNS(recorder, request)
+	if recorder.message == nil || recorder.message.Rcode != dns.RcodeFormatError {
+		t.Fatalf("expected FORMERR, got %#v", recorder.message)
+	}
+}
