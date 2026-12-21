@@ -8,7 +8,9 @@ The open-source DNS data plane powering NetworkAuthority. It is designed to keep
 - Optional DNS-over-HTTPS (DoH, RFC 8484) and DNS-over-TLS (DoT) listeners.
 - Configurable upstream resolver pool with bounded sequential failover over UDP, TCP, or certificate-verified DNS-over-TLS.
 - Exact-domain and subdomain block/allow rules, named categories, and profile-specific category selection; allow rules take precedence.
-- Per-client-IP profile policy selection for directly connected clients.
+- Per-client-IP profiles for classic DNS and DoT, plus hashed bearer-token profile selection for DoH.
+- Local hosts, plain-domain, and supported Adblock-style rule-file imports.
+- Atomic policy/upstream reloads through a loopback-only admin endpoint.
 - Bounded in-memory LRU response cache with TTL expiry and DNSSEC-mode-aware cache keys.
 - JSON configuration with strict unknown-field rejection and validation.
 - Local health endpoint and JSON request counters.
@@ -16,7 +18,7 @@ The open-source DNS data plane powering NetworkAuthority. It is designed to keep
 
 ## Explicitly not production-ready yet
 
-The project is still in active development. It does not currently implement recursive resolution, DNSSEC validation, DNS-over-QUIC (DoQ), encrypted upstream transport, automatic configuration reload/distribution, authenticated device enrollment, category feeds, schedules, persistent analytics, or a management API. The current profile selector uses the source IP seen by the DNS listener; it is not a secure device identity mechanism across arbitrary NAT, proxies, or encrypted transports.
+The project is still in active development. It does not currently implement recursive resolution, DNSSEC validation, DNS-over-QUIC (DoQ), DNS-over-HTTPS upstream transport, authenticated device enrollment, remote category-feed refresh, schedules, persistent analytics, or a management API. Classic DNS and DoT profile selection still relies on source IP; DoH bearer tokens provide per-device identity only for DoH clients. There is no signed remote configuration distribution yet.
 
 Do not expose this resolver as a public open resolver. The default example binds to loopback. Public deployment requires additional abuse controls, monitoring, capacity planning, hardened network policy, and a security review.
 
