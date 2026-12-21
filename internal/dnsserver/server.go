@@ -112,14 +112,9 @@ func buildRuntimeConfig(cfg config.Config) *runtimeConfig {
 			state.clientProfiles[ip.String()] = profile
 			continue
 		}
-		ip, network, err := net.ParseCIDR(client)
+		_, network, err := net.ParseCIDR(client)
 		if err == nil {
 			ones, _ := network.Mask.Size()
-			if ip.To4() != nil {
-				network.IP = ip.To4()
-			} else {
-				network.IP = ip
-			}
 			state.clientNetworks = append(state.clientNetworks, clientNetworkProfile{
 				network: network, profileID: profile, prefixBits: ones,
 			})
