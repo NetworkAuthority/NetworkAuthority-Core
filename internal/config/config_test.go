@@ -67,3 +67,15 @@ func TestEffectiveUpstreams(t *testing.T) {
 		t.Fatalf("legacy upstream fallback failed: %#v", got)
 	}
 }
+
+func TestEncryptedUpstreamTransportIsAccepted(t *testing.T) {
+	cfg := Defaults()
+	cfg.UpstreamNetwork = "tcp-tls"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("tcp-tls should validate: %v", err)
+	}
+	cfg.UpstreamNetwork = "https"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("unsupported upstream transport should be rejected")
+	}
+}
