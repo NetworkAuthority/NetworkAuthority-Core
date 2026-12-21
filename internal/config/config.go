@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -41,6 +43,8 @@ type Config struct {
 	Profiles             map[string]Profile  `json:"profiles,omitempty"`
 	ClientProfiles       map[string]string   `json:"client_profiles,omitempty"`
 	DeviceTokens         map[string]string   `json:"device_tokens,omitempty"`
+	BlocklistFiles       []string            `json:"blocklist_files,omitempty"`
+	AllowlistFiles       []string            `json:"allowlist_files,omitempty"`
 }
 
 func Defaults() Config {
@@ -68,7 +72,14 @@ func Load(path string) (Config, error) {
 	}
 	defer file.Close()
 
-	decoder := json.NewDecoder(io.LimitReader(file, 4<<20))
+	raw, err := io.ReadAll(io.LimitReader(file, (4<<20)+1))
+	if err != nil {
+		return Config{}, fmt.Errorf("read config: %w", err)
+	}
+	if len(raw) > 4<<20 {
+		return Config{}, errors.New("configuration file exceeds the 4 MiB size limit")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("decode config: %w", err)
@@ -78,6 +89,9 @@ func Load(path string) (Config, error) {
 			return Config{}, errors.New("config must contain exactly one JSON value")
 		}
 		return Config{}, fmt.Errorf("read config trailer: %w", err)
+	}
+	if err := loadRuleFiles(&cfg, filepath.Dir(path)); err != nil {
+		return Config{}, err
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -193,6 +207,11 @@ func (c Config) Validate() error {
 		}
 		if _, exists := c.Profiles[profileID]; !exists {
 			return fmt.Errorf("device token references unknown profile %q", profileID)
+		}
+	}
+	for _, listPath := range append(append([]string(nil), c.BlocklistFiles...), c.AllowlistFiles...) {
+		if strings.TrimSpace(listPath) == "" {
+			return errors.New("blocklist and allowlist file paths cannot be empty")
 		}
 	}
 	if err := validateDomains(c.BlockedDomains); err != nil {
