@@ -24,6 +24,9 @@ func loadRuleFiles(cfg *Config, baseDir string) error {
 		}
 		cfg.BlockedDomains = appendUnique(cfg.BlockedDomains, blocked...)
 		cfg.AllowedDomains = appendUnique(cfg.AllowedDomains, allowed...)
+		if len(cfg.BlockedDomains)+len(cfg.AllowedDomains) > maxRuleEntries {
+			return errors.New("combined rule files exceed the total domain entry limit")
+		}
 	}
 	for _, path := range cfg.AllowlistFiles {
 		allowed, _, err := readDomainList(resolvePath(baseDir, path), false)
@@ -31,6 +34,9 @@ func loadRuleFiles(cfg *Config, baseDir string) error {
 			return fmt.Errorf("load allowlist %q: %w", path, err)
 		}
 		cfg.AllowedDomains = appendUnique(cfg.AllowedDomains, allowed...)
+		if len(cfg.BlockedDomains)+len(cfg.AllowedDomains) > maxRuleEntries {
+			return errors.New("combined rule files exceed the total domain entry limit")
+		}
 	}
 	return nil
 }
