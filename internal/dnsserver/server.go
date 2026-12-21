@@ -52,6 +52,7 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 		profileRules:   make(map[string]filtering.Rules, len(cfg.Profiles)),
 		clientProfiles: make(map[string]string, len(cfg.ClientProfiles)),
 		logger:         logger,
+		semaphore:      make(chan struct{}, cfg.MaxConcurrentQueries),
 	}
 	for id, profile := range cfg.Profiles {
 		blocked := append(append([]string(nil), cfg.BlockedDomains...), profile.BlockedDomains...)
@@ -72,6 +73,15 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 
 func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	h.queries.Add(1)
+	select {
+	case h.semaphore <- struct{}{}:
+		defer func() { <-h.semaphore }()
+	default:
+		if req != nil {
+			writeError(w, req, dns.RcodeServerFailure)
+		}
+		return
+	}
 	if req == nil || req.Opcode != dns.OpcodeQuery || len(req.Question) != 1 {
 		if req != nil {
 			writeError(w, req, dns.RcodeFormatError)
