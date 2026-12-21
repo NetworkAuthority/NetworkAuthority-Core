@@ -51,6 +51,10 @@ jobs:
         working-directory: source
         run: go vet ./...
 
+      - name: Fuzz rule parser smoke test
+        working-directory: source
+        run: go test -run=^$ -fuzz=FuzzParseRuleLine -fuzztime=5s ./internal/config
+
       - name: Build Docker image
         working-directory: source
         run: docker build --tag networkauthority-core:test .
