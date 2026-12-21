@@ -79,3 +79,16 @@ func TestEncryptedUpstreamTransportIsAccepted(t *testing.T) {
 		t.Fatal("unsupported upstream transport should be rejected")
 	}
 }
+
+func TestCategoryReferencesMustExist(t *testing.T) {
+	cfg := Defaults()
+	cfg.Categories = map[string][]string{"social": {"social.example"}}
+	cfg.BlockedCategories = []string{"social"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("known category should validate: %v", err)
+	}
+	cfg.Profiles = map[string]Profile{"home": {BlockedCategories: []string{"missing"}}}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("unknown profile category should be rejected")
+	}
+}
