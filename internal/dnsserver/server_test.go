@@ -301,4 +301,12 @@ func TestCIDRProfilesUseLongestPrefix(t *testing.T) {
 	if !rulesForClient(state, testAddr("192.0.2.10:53000"), "").IsBlocked("family.example.") {
 		t.Fatal("client outside /26 should use /24 profile")
 	}
+
+	cfg.ClientProfiles["192.0.2.70"] = "family"
+	handler = NewHandler(cfg, log.New(discardWriter{}, "", 0))
+	state = handler.runtime.Load()
+	exact := rulesForClient(state, testAddr("192.0.2.70:53000"), "")
+	if !exact.IsBlocked("family.example.") || exact.IsBlocked("school.example.") {
+		t.Fatal("exact IP mapping should take precedence over CIDR mappings")
+	}
 }
