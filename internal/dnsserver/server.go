@@ -7,7 +7,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -202,11 +201,3 @@ func NewHealthHandler(handler *Handler) http.Handler {
 	return mux
 }
 
-func ParsePort(address string) int {
-	_, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return 0
-	}
-	value, _ := strconv.Atoi(port)
-	return value
-}
