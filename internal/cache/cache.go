@@ -119,8 +119,10 @@ func cacheKey(message *dns.Msg) (string, bool) {
 		return "", false
 	}
 	do := false
+	udpSize := uint16(512)
 	if opt := message.IsEdns0(); opt != nil {
 		do = opt.Do()
+		udpSize = opt.UDPSize()
 	}
 	if opt := message.IsEdns0(); opt != nil && len(opt.Option) > 0 {
 		return "", false
