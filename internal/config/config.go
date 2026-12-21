@@ -12,8 +12,10 @@ import (
 )
 
 type Profile struct {
-	BlockedDomains []string `json:"blocked_domains"`
-	AllowedDomains []string `json:"allowed_domains"`
+	BlockedDomains    []string `json:"blocked_domains"`
+	AllowedDomains    []string `json:"allowed_domains"`
+	BlockedCategories []string `json:"blocked_categories,omitempty"`
+	AllowedCategories []string `json:"allowed_categories,omitempty"`
 }
 
 type Config struct {
@@ -32,6 +34,9 @@ type Config struct {
 	MaxConcurrentQueries int                `json:"max_concurrent_queries"`
 	BlockedDomains       []string           `json:"blocked_domains"`
 	AllowedDomains       []string           `json:"allowed_domains"`
+	Categories           map[string][]string `json:"categories,omitempty"`
+	BlockedCategories    []string            `json:"blocked_categories,omitempty"`
+	AllowedCategories    []string            `json:"allowed_categories,omitempty"`
 	Profiles             map[string]Profile `json:"profiles,omitempty"`
 	ClientProfiles       map[string]string  `json:"client_profiles,omitempty"`
 }
@@ -138,6 +143,20 @@ func (c Config) Validate() error {
 	if c.MaxConcurrentQueries < 1 || c.MaxConcurrentQueries > 100000 {
 		return errors.New("max_concurrent_queries must be between 1 and 100000")
 	}
+	for category, domains := range c.Categories {
+		if strings.TrimSpace(category) == "" {
+			return errors.New("category identifiers cannot be empty")
+		}
+		if err := validateDomains(domains); err != nil {
+			return fmt.Errorf("category %q: %w", category, err)
+		}
+	}
+	if err := validateCategoryRefs(c.BlockedCategories, c.Categories); err != nil {
+		return fmt.Errorf("blocked_categories: %w", err)
+	}
+	if err := validateCategoryRefs(c.AllowedCategories, c.Categories); err != nil {
+		return fmt.Errorf("allowed_categories: %w", err)
+	}
 	for profileID, profile := range c.Profiles {
 		if strings.TrimSpace(profileID) == "" {
 			return errors.New("profile identifiers cannot be empty")
@@ -147,6 +166,12 @@ func (c Config) Validate() error {
 		}
 		if err := validateDomains(profile.AllowedDomains); err != nil {
 			return fmt.Errorf("profile %q allowed_domains: %w", profileID, err)
+		}
+		if err := validateCategoryRefs(profile.BlockedCategories, c.Categories); err != nil {
+			return fmt.Errorf("profile %q blocked_categories: %w", profileID, err)
+		}
+		if err := validateCategoryRefs(profile.AllowedCategories, c.Categories); err != nil {
+			return fmt.Errorf("profile %q allowed_categories: %w", profileID, err)
 		}
 	}
 	for clientIP, profileID := range c.ClientProfiles {
@@ -196,6 +221,15 @@ func validateDomains(domains []string) error {
 					return fmt.Errorf("invalid domain %q: use ASCII letters, digits, and hyphens", domain)
 				}
 			}
+		}
+	}
+	return nil
+}
+
+func validateCategoryRefs(selected []string, categories map[string][]string) error {
+	for _, category := range selected {
+		if _, exists := categories[category]; !exists {
+			return fmt.Errorf("unknown category %q", category)
 		}
 	}
 	return nil
