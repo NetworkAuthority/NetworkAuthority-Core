@@ -60,7 +60,7 @@ Profiles are selected by the source IP observed by the DNS listener. Add a profi
 
 ## Configuration
 
-See [config.example.json](config.example.json). Configuration is validated before listeners start, and unknown JSON properties are rejected to catch spelling mistakes.
+See [config.example.json](config.example.json). Configuration is validated before listeners start, and unknown JSON properties are rejected to catch spelling mistakes. Policy, upstream, profile, and device-token changes can be applied without restarting by sending `POST http://127.0.0.1:8080/admin/reload` from the local machine. The reload endpoint rejects non-loopback clients. Listener addresses and TLS certificate paths require a process restart.
 
 ## Project boundaries
 
