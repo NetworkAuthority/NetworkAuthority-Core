@@ -20,7 +20,7 @@ import (
 	"github.com/miekg/dns"
 )
 
-type Handler struct {
+type runtimeConfig struct {
 	upstreams      []string
 	network        string
 	timeout        time.Duration
@@ -29,8 +29,12 @@ type Handler struct {
 	clientProfiles map[string]string
 	deviceTokens   map[string]string
 	cache          *cache.Cache
-	logger         *log.Logger
 	semaphore      chan struct{}
+}
+
+type Handler struct {
+	runtime        atomic.Pointer[runtimeConfig]
+	logger         *log.Logger
 	nextUpstream   atomic.Uint64
 	queries        atomic.Uint64
 	blocked        atomic.Uint64
@@ -49,13 +53,30 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 	if logger == nil {
 		logger = log.Default()
 	}
+	if err := cfg.Validate(); err != nil {
+		cfg = config.Defaults()
+	}
+	handler := &Handler{logger: logger}
+	handler.runtime.Store(buildRuntimeConfig(cfg))
+	return handler
+}
+
+func (h *Handler) UpdateConfig(cfg config.Config) error {
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	h.runtime.Store(buildRuntimeConfig(cfg))
+	return nil
+}
+
+func buildRuntimeConfig(cfg config.Config) *runtimeConfig {
 	maxConcurrent := cfg.MaxConcurrentQueries
 	if maxConcurrent < 1 {
 		maxConcurrent = 1024
 	}
 	globalBlocked := append(append([]string(nil), cfg.BlockedDomains...), categoryDomains(cfg.BlockedCategories, cfg.Categories)...)
 	globalAllowed := append(append([]string(nil), cfg.AllowedDomains...), categoryDomains(cfg.AllowedCategories, cfg.Categories)...)
-	handler := &Handler{
+	state := &runtimeConfig{
 		upstreams:      cfg.EffectiveUpstreams(),
 		network:        cfg.UpstreamNetwork,
 		timeout:        time.Duration(cfg.TimeoutSeconds) * time.Second,
@@ -63,7 +84,6 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 		profileRules:   make(map[string]filtering.Rules, len(cfg.Profiles)),
 		clientProfiles: make(map[string]string, len(cfg.ClientProfiles)),
 		deviceTokens:   make(map[string]string, len(cfg.DeviceTokens)),
-		logger:         logger,
 		semaphore:      make(chan struct{}, maxConcurrent),
 	}
 	for id, profile := range cfg.Profiles {
@@ -71,32 +91,32 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 		blocked = append(blocked, categoryDomains(profile.BlockedCategories, cfg.Categories)...)
 		allowed := append(append([]string(nil), globalAllowed...), profile.AllowedDomains...)
 		allowed = append(allowed, categoryDomains(profile.AllowedCategories, cfg.Categories)...)
-		handler.profileRules[id] = filtering.New(blocked, allowed)
+		state.profileRules[id] = filtering.New(blocked, allowed)
 	}
 	for client, profile := range cfg.ClientProfiles {
 		ip := net.ParseIP(client)
 		if ip != nil {
-			handler.clientProfiles[ip.String()] = profile
+			state.clientProfiles[ip.String()] = profile
 		}
 	}
 	for tokenHash, profile := range cfg.DeviceTokens {
-		handler.deviceTokens[strings.ToLower(tokenHash)] = profile
+		state.deviceTokens[strings.ToLower(tokenHash)] = profile
 	}
 	if cfg.CacheEnabled {
-		handler.cache = cache.New(cfg.CacheMaxEntries)
+		state.cache = cache.New(cfg.CacheMaxEntries)
 	}
-	return handler
+	return state
 }
-
 func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	h.serveDNS(w, req, "")
 }
 
 func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID string) {
 	h.queries.Add(1)
+	state := h.runtime.Load()
 	select {
-	case h.semaphore <- struct{}{}:
-		defer func() { <-h.semaphore }()
+	case state.semaphore <- struct{}{}:
+		defer func() { <-state.semaphore }()
 	default:
 		if req != nil {
 			writeError(w, req, dns.RcodeServerFailure)
@@ -115,7 +135,7 @@ func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID string)
 		return
 	}
 
-	rules := h.rulesForClient(w.RemoteAddr(), profileID)
+	rules := rulesForClient(state, w.RemoteAddr(), profileID)
 	if rules.IsBlocked(question.Name) {
 		h.blocked.Add(1)
 		response := new(dns.Msg)
@@ -127,8 +147,8 @@ func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID string)
 		return
 	}
 
-	if h.cache != nil {
-		if response, ok := h.cache.Get(req); ok {
+	if state.cache != nil {
+		if response, ok := state.cache.Get(req); ok {
 			h.cacheHits.Add(1)
 			if err := w.WriteMsg(response); err != nil {
 				h.logger.Printf("write cached response: %v", err)
@@ -139,15 +159,15 @@ func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID string)
 
 	var response *dns.Msg
 	var lastErr error
-	attemptTimeout := h.timeout / time.Duration(len(h.upstreams))
+	attemptTimeout := state.timeout / time.Duration(len(state.upstreams))
 	if attemptTimeout < 100*time.Millisecond {
 		attemptTimeout = 100 * time.Millisecond
 	}
-	start := int(h.nextUpstream.Add(1)-1) % len(h.upstreams)
-	for offset := 0; offset < len(h.upstreams); offset++ {
-		upstream := h.upstreams[(start+offset)%len(h.upstreams)]
-		client := &dns.Client{Net: h.network, Timeout: attemptTimeout}
-		if h.network == "tcp-tls" {
+	start := int(h.nextUpstream.Add(1)-1) % len(state.upstreams)
+	for offset := 0; offset < len(state.upstreams); offset++ {
+		upstream := state.upstreams[(start+offset)%len(state.upstreams)]
+		client := &dns.Client{Net: state.network, Timeout: attemptTimeout}
+		if state.network == "tcp-tls" {
 			host, _, _ := net.SplitHostPort(upstream)
 			client.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
 		}
@@ -176,22 +196,22 @@ func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID string)
 		writeError(w, req, dns.RcodeServerFailure)
 		return
 	}
-	if h.cache != nil {
-		h.cache.Set(req, response)
+	if state.cache != nil {
+		state.cache.Set(req, response)
 	}
 	if err := w.WriteMsg(response); err != nil {
 		h.logger.Printf("write upstream response: %v", err)
 	}
 }
 
-func (h *Handler) rulesForClient(remote net.Addr, profileID string) filtering.Rules {
+func rulesForClient(state *runtimeConfig, remote net.Addr, profileID string) filtering.Rules {
 	if profileID != "" {
-		if rules, exists := h.profileRules[profileID]; exists {
+		if rules, exists := state.profileRules[profileID]; exists {
 			return rules
 		}
 	}
 	if remote == nil {
-		return h.rules
+		return state.rules
 	}
 	host, _, err := net.SplitHostPort(remote.String())
 	if err != nil {
@@ -199,18 +219,17 @@ func (h *Handler) rulesForClient(remote net.Addr, profileID string) filtering.Ru
 	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	if ip == nil {
-		return h.rules
+		return state.rules
 	}
-	clientProfileID := h.clientProfiles[ip.String()]
+	clientProfileID := state.clientProfiles[ip.String()]
 	if clientProfileID == "" {
-		return h.rules
+		return state.rules
 	}
-	if rules, exists := h.profileRules[clientProfileID]; exists {
+	if rules, exists := state.profileRules[clientProfileID]; exists {
 		return rules
 	}
-	return h.rules
+	return state.rules
 }
-
 func (h *Handler) Statistics() Statistics {
 	return Statistics{
 		Queries: h.queries.Load(), Blocked: h.blocked.Load(),
@@ -224,7 +243,7 @@ func writeError(w dns.ResponseWriter, req *dns.Msg, code int) {
 	_ = w.WriteMsg(response)
 }
 
-func NewHealthHandler(handler *Handler) http.Handler {
+func NewHealthHandler(handler *Handler, reloaders ...func() error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -248,6 +267,27 @@ func NewHealthHandler(handler *Handler) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(stats)
 	})
+	mux.HandleFunc("/admin/reload", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !isLoopbackRemote(r.RemoteAddr) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if len(reloaders) == 0 || reloaders[0] == nil {
+			http.Error(w, "reload unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if err := reloaders[0](); err != nil {
+			http.Error(w, "configuration reload failed", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "reloaded"})
+	})
 	return mux
 }
 
@@ -267,7 +307,17 @@ func (h *Handler) resolveDoHAuthorization(header string) (string, bool) {
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		return "", false
 	}
+	state := h.runtime.Load()
 	digest := sha256.Sum256([]byte(parts[1]))
-	profileID, exists := h.deviceTokens[hex.EncodeToString(digest[:])]
+	profileID, exists := state.deviceTokens[hex.EncodeToString(digest[:])]
 	return profileID, exists
+}
+
+func isLoopbackRemote(remote string) bool {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
 }
