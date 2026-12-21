@@ -62,3 +62,21 @@ func TestLoadRejectsOversizedConfigAndMalformedRule(t *testing.T) {
 		t.Fatal("malformed rule file should be rejected")
 	}
 }
+
+func TestReadDomainListReturnsAllowlistDomains(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "allowlist.txt")
+	if err := os.WriteFile(path, []byte("trusted.example\n||school.example^\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	blocked, allowed, err := readDomainList(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(blocked) != 0 {
+		t.Fatalf("allowlist parser returned blocked domains: %#v", blocked)
+	}
+	want := []string{"trusted.example", "school.example"}
+	if !reflect.DeepEqual(allowed, want) {
+		t.Fatalf("allowlist parser returned %#v, want %#v", allowed, want)
+	}
+}
