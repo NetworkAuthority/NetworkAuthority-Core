@@ -37,7 +37,7 @@ Profiles currently select by client source IP. This works only when the resolver
 - Upstream transport supports UDP, TCP, and certificate-verified DNS-over-TLS; DNS-over-HTTPS upstream transport is not yet implemented.
 - No robust device identity or profile selection behind NAT/proxies.
 - No hot reload or signed remote configuration distribution.
-- No category feeds, schedules, or policy groups beyond domain rules.
+- Category identifiers and local category domain sets are supported; automatic remote category-feed refresh and schedules are not implemented.
 - Metrics are in-memory counters, not persistent analytics.
 - No management API, accounts, or device enrollment.
 
