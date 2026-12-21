@@ -1,0 +1,15 @@
+services:
+  networkauthority-core:
+    build: .
+    image: networkauthority/core:local
+    container_name: networkauthority-core
+    restart: unless-stopped
+    command: ["-config", "/etc/networkauthority/config.json"]
+    ports:
+      - "53:5353/udp"
+      - "53:5353/tcp"
+    volumes:
+      - ./config.docker.json:/etc/networkauthority/config.json:ro
+      - ./lists:/etc/networkauthority/lists:ro
+      # If enabling DoH/DoT, mount certificates read-only:
+      # - ./certs:/etc/networkauthority/certs:ro
