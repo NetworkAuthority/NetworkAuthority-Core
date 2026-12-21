@@ -42,6 +42,7 @@ type Config struct {
 	ClientProfiles       map[string]string   `json:"client_profiles,omitempty"`
 	DeviceTokens         map[string]string   `json:"device_tokens,omitempty"`
 }
+
 func Defaults() Config {
 	return Config{
 		Listen:               "127.0.0.1:5353",
