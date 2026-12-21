@@ -114,6 +114,9 @@ func (c Config) Validate() error {
 	if len(upstreams) == 0 {
 		return errors.New("at least one upstream resolver is required")
 	}
+	if len(upstreams) > 8 {
+		return errors.New("no more than 8 upstream resolvers may be configured")
+	}
 	seen := make(map[string]struct{}, len(upstreams))
 	for _, upstream := range upstreams {
 		if err := validateAddress(upstream, false); err != nil {
