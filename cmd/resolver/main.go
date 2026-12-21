@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -30,11 +30,12 @@ func main() {
 	udp := &dns.Server{Addr: cfg.Listen, Net: "udp", Handler: handler}
 	tcp := &dns.Server{Addr: cfg.Listen, Net: "tcp", Handler: handler}
 
+	var stopping atomic.Bool
 	errs := make(chan error, 3)
 	startDNS := func(name string, server *dns.Server) {
 		go func() {
 			logger.Printf("starting DNS over %s on %s", name, cfg.Listen)
-			if err := server.ListenAndServe(); err != nil && !errors.Is(err, dns.ErrServerClosed) {
+			if err := server.ListenAndServe(); err != nil && !stopping.Load() {
 				errs <- err
 			}
 		}()
@@ -51,7 +52,7 @@ func main() {
 		}
 		go func() {
 			logger.Printf("starting health endpoint on %s/healthz", cfg.HealthListen)
-			if err := health.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			if err := health.ListenAndServe(); err != nil && err != http.ErrServerClosed && !stopping.Load() {
 				errs <- err
 			}
 		}()
@@ -59,12 +60,14 @@ func main() {
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(signals)
 	select {
 	case sig := <-signals:
 		logger.Printf("received %s; shutting down", sig)
 	case err := <-errs:
 		logger.Printf("server failed: %v", err)
 	}
+	stopping.Store(true)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
