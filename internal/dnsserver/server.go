@@ -131,8 +131,15 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 		answer, _, err := client.ExchangeContext(attemptCtx, req, upstream)
 		cancel()
 		if err == nil && answer != nil {
-			response = answer
-			break
+			if !answer.Response || answer.Id != req.Id || len(answer.Question) != 1 ||
+				!strings.EqualFold(answer.Question[0].Name, question.Name) ||
+				answer.Question[0].Qtype != question.Qtype ||
+				answer.Question[0].Qclass != question.Qclass {
+				err = errors.New("upstream returned a mismatched DNS response")
+			} else {
+				response = answer
+				break
+			}
 		}
 		if err == nil {
 			err = errors.New("upstream returned an empty response")
