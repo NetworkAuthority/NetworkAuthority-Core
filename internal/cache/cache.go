@@ -135,6 +135,24 @@ func cacheKey(message *dns.Msg) (string, bool) {
 }
 
 func responseTTL(message *dns.Msg) (uint32, bool) {
+	// RFC 2308: negative answers are cacheable only when an SOA is present,
+	// and their lifetime is min(SOA TTL, SOA.MINIMUM).
+	if message.Rcode == dns.RcodeNameError || (message.Rcode == dns.RcodeSuccess && len(message.Answer) == 0) {
+		var negativeTTL uint32
+		for _, record := range message.Ns {
+			soa, ok := record.(*dns.SOA)
+			if !ok {
+				continue
+			}
+			negativeTTL = soa.Hdr.Ttl
+			if soa.Minttl < negativeTTL {
+				negativeTTL = soa.Minttl
+			}
+			return negativeTTL, negativeTTL > 0
+		}
+		return 0, false
+	}
+
 	var minimum uint32
 	found := false
 	records := make([]dns.RR, 0, len(message.Answer)+len(message.Ns)+len(message.Extra))
