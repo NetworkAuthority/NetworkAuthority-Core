@@ -37,5 +37,7 @@
   "client_profiles": {
     "192.0.2.25": "family"
   },
-  "device_tokens": {}
+  "device_tokens": {},
+  "blocklist_files": [],
+  "allowlist_files": []
 }
