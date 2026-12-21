@@ -29,6 +29,7 @@ type Config struct {
 	TimeoutSeconds  int                `json:"timeout_seconds"`
 	CacheEnabled    bool               `json:"cache_enabled"`
 	CacheMaxEntries int                `json:"cache_max_entries"`
+	MaxConcurrentQueries int           `json:"max_concurrent_queries"`
 	BlockedDomains  []string           `json:"blocked_domains"`
 	AllowedDomains  []string           `json:"allowed_domains"`
 	Profiles        map[string]Profile `json:"profiles,omitempty"`
@@ -44,6 +45,7 @@ func Defaults() Config {
 		TimeoutSeconds:  4,
 		CacheEnabled:    true,
 		CacheMaxEntries: 10000,
+		MaxConcurrentQueries: 1024,
 	}
 }
 
@@ -132,6 +134,9 @@ func (c Config) Validate() error {
 	}
 	if c.CacheEnabled && (c.CacheMaxEntries < 1 || c.CacheMaxEntries > 1000000) {
 		return errors.New("cache_max_entries must be between 1 and 1000000 when caching is enabled")
+	}
+	if c.MaxConcurrentQueries < 1 || c.MaxConcurrentQueries > 100000 {
+		return errors.New("max_concurrent_queries must be between 1 and 100000")
 	}
 	for profileID, profile := range c.Profiles {
 		if strings.TrimSpace(profileID) == "" {
