@@ -19,28 +19,27 @@ type Profile struct {
 }
 
 type Config struct {
-	Listen               string             `json:"listen"`
-	Upstream             string             `json:"upstream"`
-	Upstreams            []string           `json:"upstreams,omitempty"`
-	UpstreamNetwork      string             `json:"upstream_network"`
-	HealthListen         string             `json:"health_listen"`
-	DoHListen            string             `json:"doh_listen,omitempty"`
-	DoTListen            string             `json:"dot_listen,omitempty"`
-	TLSCertFile          string             `json:"tls_cert_file,omitempty"`
-	TLSKeyFile           string             `json:"tls_key_file,omitempty"`
-	TimeoutSeconds       int                `json:"timeout_seconds"`
-	CacheEnabled         bool               `json:"cache_enabled"`
-	CacheMaxEntries      int                `json:"cache_max_entries"`
-	MaxConcurrentQueries int                `json:"max_concurrent_queries"`
-	BlockedDomains       []string           `json:"blocked_domains"`
-	AllowedDomains       []string           `json:"allowed_domains"`
+	Listen               string              `json:"listen"`
+	Upstream             string              `json:"upstream"`
+	Upstreams            []string            `json:"upstreams,omitempty"`
+	UpstreamNetwork      string              `json:"upstream_network"`
+	HealthListen         string              `json:"health_listen"`
+	DoHListen            string              `json:"doh_listen,omitempty"`
+	DoTListen            string              `json:"dot_listen,omitempty"`
+	TLSCertFile          string              `json:"tls_cert_file,omitempty"`
+	TLSKeyFile           string              `json:"tls_key_file,omitempty"`
+	TimeoutSeconds       int                 `json:"timeout_seconds"`
+	CacheEnabled         bool                `json:"cache_enabled"`
+	CacheMaxEntries      int                 `json:"cache_max_entries"`
+	MaxConcurrentQueries int                 `json:"max_concurrent_queries"`
+	BlockedDomains       []string            `json:"blocked_domains"`
+	AllowedDomains       []string            `json:"allowed_domains"`
 	Categories           map[string][]string `json:"categories,omitempty"`
 	BlockedCategories    []string            `json:"blocked_categories,omitempty"`
 	AllowedCategories    []string            `json:"allowed_categories,omitempty"`
-	Profiles             map[string]Profile `json:"profiles,omitempty"`
-	ClientProfiles       map[string]string  `json:"client_profiles,omitempty"`
+	Profiles             map[string]Profile  `json:"profiles,omitempty"`
+	ClientProfiles       map[string]string   `json:"client_profiles,omitempty"`
 }
-
 func Defaults() Config {
 	return Config{
 		Listen:               "127.0.0.1:5353",
