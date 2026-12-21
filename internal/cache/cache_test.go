@@ -78,3 +78,39 @@ func TestCacheSeparatesEDNSDNSSECMode(t *testing.T) {
 		t.Fatal("DO-enabled query must not reuse non-DO cache entry")
 	}
 }
+
+
+func TestNegativeCacheUsesSOAMinimumAndRequiresSOA(t *testing.T) {
+	request := new(dns.Msg)
+	request.SetQuestion("missing.example.", dns.TypeA)
+
+	withoutSOA := new(dns.Msg)
+	withoutSOA.SetRcode(request, dns.RcodeNameError)
+	if _, ok := responseTTL(withoutSOA); ok {
+		t.Fatal("negative response without SOA must not be cached")
+	}
+
+	negative := new(dns.Msg)
+	negative.SetRcode(request, dns.RcodeNameError)
+	negative.Ns = []dns.RR{&dns.SOA{
+		Hdr: dns.RR_Header{Name: "example.", Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 300},
+		Minttl: 45,
+	}}
+	if ttl, ok := responseTTL(negative); !ok || ttl != 45 {
+		t.Fatalf("negative TTL = %d, cacheable = %v; want 45, true", ttl, ok)
+	}
+}
+
+func TestNoDataCacheUsesSOAMinimum(t *testing.T) {
+	request := new(dns.Msg)
+	request.SetQuestion("empty.example.", dns.TypeAAAA)
+	response := new(dns.Msg)
+	response.SetReply(request)
+	response.Ns = []dns.RR{&dns.SOA{
+		Hdr: dns.RR_Header{Name: "example.", Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 120},
+		Minttl: 30,
+	}}
+	if ttl, ok := responseTTL(response); !ok || ttl != 30 {
+		t.Fatalf("NODATA TTL = %d, cacheable = %v; want 30, true", ttl, ok)
+	}
+}
