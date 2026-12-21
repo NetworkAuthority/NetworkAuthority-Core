@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,6 +40,7 @@ type Config struct {
 	AllowedCategories    []string            `json:"allowed_categories,omitempty"`
 	Profiles             map[string]Profile  `json:"profiles,omitempty"`
 	ClientProfiles       map[string]string   `json:"client_profiles,omitempty"`
+	DeviceTokens         map[string]string   `json:"device_tokens,omitempty"`
 }
 func Defaults() Config {
 	return Config{
@@ -179,6 +181,17 @@ func (c Config) Validate() error {
 		}
 		if _, exists := c.Profiles[profileID]; !exists {
 			return fmt.Errorf("client %q references unknown profile %q", clientIP, profileID)
+		}
+	}
+	for tokenHash, profileID := range c.DeviceTokens {
+		if len(tokenHash) != 64 {
+			return errors.New("device_tokens keys must be SHA-256 hex digests")
+		}
+		if _, err := hex.DecodeString(tokenHash); err != nil {
+			return fmt.Errorf("device token hash %q is not valid hexadecimal", tokenHash)
+		}
+		if _, exists := c.Profiles[profileID]; !exists {
+			return fmt.Errorf("device token references unknown profile %q", profileID)
 		}
 	}
 	if err := validateDomains(c.BlockedDomains); err != nil {
