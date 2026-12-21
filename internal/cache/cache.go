@@ -2,8 +2,8 @@ package cache
 
 import (
 	"container/list"
-	"sync"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/miekg/dns"
@@ -131,7 +131,7 @@ func cacheKey(message *dns.Msg) (string, bool) {
 		strconv.Itoa(int(question.Qtype)) + "|" + strconv.Itoa(int(question.Qclass)) +
 		"|" + boolString(message.RecursionDesired) + "|" +
 		boolString(message.CheckingDisabled) + "|" + boolString(message.AuthenticatedData) +
-		"|" + boolString(do), true
+		"|" + boolString(do) + "|" + strconv.Itoa(int(udpSize)), true
 }
 
 func responseTTL(message *dns.Msg) (uint32, bool) {
