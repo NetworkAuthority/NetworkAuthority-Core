@@ -80,3 +80,30 @@ func TestReadDomainListReturnsAllowlistDomains(t *testing.T) {
 		t.Fatalf("allowlist parser returned %#v, want %#v", allowed, want)
 	}
 }
+
+func FuzzParseRuleLine(f *testing.F) {
+	for _, seed := range []string{
+		"example.com",
+		"||example.com^",
+		"@@||exception.example^",
+		"0.0.0.0 ads.example tracker.example",
+		"127.0.0.1 localhost",
+		"||*.sub.example^",
+		"",
+		"||",
+		"@@",
+		"http://not-a-domain/",
+		"bad_domain.example",
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, line string) {
+		domains, supported, err := parseRuleLine(line)
+		if err != nil || !supported {
+			return
+		}
+		for _, domain := range domains {
+			_ = validateDomains([]string{domain})
+		}
+	})
+}
