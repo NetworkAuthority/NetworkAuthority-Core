@@ -143,3 +143,45 @@ func TestCheckedInConfigExamplesValidate(t *testing.T) {
 		}
 	}
 }
+
+func TestListenerAddressConflictsAreRejected(t *testing.T) {
+	tests := []struct {
+		name string
+		edit func(*Config)
+	}{
+		{"DoT overlaps DNS TCP", func(c *Config) {
+			c.DoTListen = "127.0.0.1:5353"
+			c.TLSCertFile, c.TLSKeyFile = "cert.pem", "key.pem"
+		}},
+		{"health overlaps DNS TCP", func(c *Config) {
+			c.HealthListen = "127.0.0.1:5353"
+		}},
+		{"DoH overlaps health", func(c *Config) {
+			c.DoHListen = "127.0.0.1:8080"
+			c.TLSCertFile, c.TLSKeyFile = "cert.pem", "key.pem"
+		}},
+		{"wildcard overlaps specific address", func(c *Config) {
+			c.Listen = "0.0.0.0:5353"
+			c.HealthListen = "127.0.0.1:5353"
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := Defaults()
+			test.edit(&cfg)
+			if err := cfg.Validate(); err == nil {
+				t.Fatal("expected listener conflict")
+			}
+		})
+	}
+}
+
+func TestDistinctDNSAndEncryptedListenerPortsValidate(t *testing.T) {
+	cfg := Defaults()
+	cfg.DoHListen = "127.0.0.1:8443"
+	cfg.DoTListen = "127.0.0.1:8853"
+	cfg.TLSCertFile, cfg.TLSKeyFile = "cert.pem", "key.pem"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("distinct listeners should validate: %v", err)
+	}
+}
