@@ -40,8 +40,8 @@ jobs:
       - name: Format check
         working-directory: source
         run: |
-          gofmt -l . | tee /tmp/gofmt-files
-          test ! -s /tmp/gofmt-files
+          gofmt -d . | tee /tmp/gofmt-diff
+          test ! -s /tmp/gofmt-diff
 
       - name: Run tests
         working-directory: source
