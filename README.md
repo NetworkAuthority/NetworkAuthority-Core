@@ -59,7 +59,7 @@ Terminate TLS with a trusted certificate for the DNS hostname clients will use. 
 
 ## Profiles
 
-Profiles are selected by the source IP observed by the DNS listener. Add a profile under `profiles`, then map a client address under `client_profiles`. Profile rules are combined with global rules; allow rules take precedence over block rules. IP mapping is intended for controlled networks where the resolver sees each client's actual address. A shared NAT address cannot distinguish devices behind it. DoH also supports per-device bearer tokens: store only the token's lowercase SHA-256 hex digest in `device_tokens`, mapped to a profile ID, and send the original high-entropy token in the HTTPS `Authorization: Bearer` header. Unknown bearer tokens are rejected. Never send these tokens over plain HTTP or commit raw tokens to the repository.
+Profiles are selected by the source IP observed by the DNS listener. Add a profile under `profiles`, then map an exact client IP or CIDR network under `client_profiles`; the most-specific CIDR wins and exact IP mappings take precedence. Profile rules are combined with global rules; allow rules take precedence over block rules. IP mapping is intended for controlled networks where the resolver sees each client's actual address. A shared NAT address cannot distinguish devices behind it. DoH also supports per-device bearer tokens: store only the token's lowercase SHA-256 hex digest in `device_tokens`, mapped to a profile ID, and send the original high-entropy token in the HTTPS `Authorization: Bearer` header. Unknown bearer tokens are rejected. Never send these tokens over plain HTTP or commit raw tokens to the repository.
 
 ## Configuration
 
