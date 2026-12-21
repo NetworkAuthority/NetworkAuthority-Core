@@ -106,15 +106,15 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), h.timeout)
-	defer cancel()
 	client := &dns.Client{Net: h.network, Timeout: h.timeout}
 	var response *dns.Msg
 	var lastErr error
 	start := int(h.nextUpstream.Add(1)-1) % len(h.upstreams)
 	for offset := 0; offset < len(h.upstreams); offset++ {
 		upstream := h.upstreams[(start+offset)%len(h.upstreams)]
-		answer, _, err := client.ExchangeContext(ctx, req, upstream)
+		attemptCtx, cancel := context.WithTimeout(context.Background(), h.timeout)
+		answer, _, err := client.ExchangeContext(attemptCtx, req, upstream)
+		cancel()
 		if err == nil && answer != nil {
 			response = answer
 			break
@@ -123,9 +123,6 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 			err = errors.New("upstream returned an empty response")
 		}
 		lastErr = err
-		if ctx.Err() != nil {
-			break
-		}
 	}
 	if response == nil {
 		h.upstreamErrors.Add(1)
