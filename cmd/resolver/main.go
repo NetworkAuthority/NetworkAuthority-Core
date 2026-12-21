@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/tls"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -28,6 +30,21 @@ func main() {
 
 	logger := log.New(os.Stdout, "networkauthority: ", log.LstdFlags|log.LUTC)
 	handler := dnsserver.NewHandler(cfg, logger)
+	var reloadMu sync.Mutex
+	reloadConfig := func() error {
+		reloadMu.Lock()
+		defer reloadMu.Unlock()
+		next, err := config.Load(*configPath)
+		if err != nil {
+			return err
+		}
+		if next.Listen != cfg.Listen || next.HealthListen != cfg.HealthListen ||
+			next.DoHListen != cfg.DoHListen || next.DoTListen != cfg.DoTListen ||
+			next.TLSCertFile != cfg.TLSCertFile || next.TLSKeyFile != cfg.TLSKeyFile {
+			return fmt.Errorf("listener or TLS settings changed; restart the process to apply them")
+		}
+		return handler.UpdateConfig(next)
+	}
 	udp := &dns.Server{Addr: cfg.Listen, Net: "udp", Handler: handler}
 	tcp := &dns.Server{Addr: cfg.Listen, Net: "tcp", Handler: handler}
 
@@ -48,7 +65,7 @@ func main() {
 	if cfg.HealthListen != "" {
 		health = &http.Server{
 			Addr:              cfg.HealthListen,
-			Handler:           dnsserver.NewHealthHandler(handler),
+			Handler:           dnsserver.NewHealthHandler(handler, reloadConfig),
 			ReadHeaderTimeout: 5 * time.Second,
 		}
 		go func() {
