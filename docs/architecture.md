@@ -7,7 +7,7 @@ NetworkAuthority Core is the DNS data plane. It accepts client DNS requests, eva
 ## Implemented request path
 
 1. A client sends a DNS question over UDP or TCP. Optional DoH and DoT listeners feed the same DNS handler.
-2. The handler validates the DNS opcode and question count.
+2. The handler applies a bounded per-client token-bucket rate limit, then validates the DNS opcode and question count.
 3. The source IP is mapped to a configured profile when a mapping exists.
 4. Global and profile block/allow rules are evaluated. Allow rules take precedence; blocked names receive NXDOMAIN.
 5. A bounded in-memory LRU cache is checked. Entries are keyed by question and relevant DNS flags, exclude EDNS options that may alter answers, and expire using response TTLs.
@@ -37,6 +37,7 @@ Profiles can be selected by client source IP for UDP, TCP, and DoT clients. DoH 
 - Upstream transport supports UDP, TCP, and certificate-verified DNS-over-TLS; DNS-over-HTTPS upstream transport is not yet implemented.
 - UDP/TCP/DoT profiles still use source IP; bearer-token identity is currently available only for DoH.
 - No signed remote configuration distribution.
+- Built-in rate limits are basic abuse controls, not a substitute for edge DDoS protection or capacity planning.
 - Loopback-only local configuration reload is supported; signed remote configuration distribution is not.
 - Category identifiers and local category domain sets are supported; automatic remote category-feed refresh and schedules are not implemented.
 - Metrics are in-memory counters, not persistent analytics.
