@@ -109,8 +109,8 @@ func (c Config) Validate() error {
 			return errors.New("tls_cert_file and tls_key_file are required when DoH or DoT is enabled")
 		}
 	}
-	if c.UpstreamNetwork != "udp" && c.UpstreamNetwork != "tcp" {
-		return errors.New("upstream_network must be either udp or tcp")
+	if c.UpstreamNetwork != "udp" && c.UpstreamNetwork != "tcp" && c.UpstreamNetwork != "tcp-tls" {
+		return errors.New("upstream_network must be udp, tcp, or tcp-tls")
 	}
 	upstreams := c.EffectiveUpstreams()
 	if len(upstreams) == 0 {
