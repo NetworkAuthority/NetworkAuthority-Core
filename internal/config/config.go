@@ -22,6 +22,10 @@ type Config struct {
 	Upstreams       []string           `json:"upstreams,omitempty"`
 	UpstreamNetwork string             `json:"upstream_network"`
 	HealthListen    string             `json:"health_listen"`
+	DoHListen       string             `json:"doh_listen,omitempty"`
+	DoTListen       string             `json:"dot_listen,omitempty"`
+	TLSCertFile     string             `json:"tls_cert_file,omitempty"`
+	TLSKeyFile      string             `json:"tls_key_file,omitempty"`
 	TimeoutSeconds  int                `json:"timeout_seconds"`
 	CacheEnabled    bool               `json:"cache_enabled"`
 	CacheMaxEntries int                `json:"cache_max_entries"`
@@ -89,6 +93,18 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.HealthListen) != "" {
 		if err := validateAddress(c.HealthListen, true); err != nil {
 			return fmt.Errorf("health_listen: %w", err)
+		}
+	}
+	for field, address := range map[string]string{"doh_listen": c.DoHListen, "dot_listen": c.DoTListen} {
+		if strings.TrimSpace(address) != "" {
+			if err := validateAddress(address, true); err != nil {
+				return fmt.Errorf("%s: %w", field, err)
+			}
+		}
+	}
+	if c.DoHListen != "" || c.DoTListen != "" {
+		if strings.TrimSpace(c.TLSCertFile) == "" || strings.TrimSpace(c.TLSKeyFile) == "" {
+			return errors.New("tls_cert_file and tls_key_file are required when DoH or DoT is enabled")
 		}
 	}
 	if c.UpstreamNetwork != "udp" && c.UpstreamNetwork != "tcp" {
