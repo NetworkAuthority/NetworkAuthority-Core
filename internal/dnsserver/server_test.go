@@ -121,7 +121,7 @@ func TestUpstreamFailoverAndCache(t *testing.T) {
 			response.SetReply(req)
 			response.Answer = []dns.RR{&dns.A{
 				Hdr: dns.RR_Header{Name: req.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
-				A: net.ParseIP("192.0.2.42").To4(),
+				A:   net.ParseIP("192.0.2.42").To4(),
 			}}
 			_ = w.WriteMsg(response)
 		}),
