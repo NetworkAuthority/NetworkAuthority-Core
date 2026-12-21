@@ -207,12 +207,20 @@ func (c Config) Validate() error {
 			return fmt.Errorf("profile %q allowed_categories: %w", profileID, err)
 		}
 	}
+	seenClientNetworks := make(map[string]struct{}, len(c.ClientProfiles))
 	for clientIP, profileID := range c.ClientProfiles {
-		if net.ParseIP(clientIP) == nil {
-			if _, _, err := net.ParseCIDR(clientIP); err != nil {
-				return fmt.Errorf("client_profiles key %q must be an IP address or CIDR", clientIP)
-			}
+		normalized := ""
+		if ip := net.ParseIP(clientIP); ip != nil {
+			normalized = ip.String()
+		} else if _, network, err := net.ParseCIDR(clientIP); err == nil {
+			normalized = network.String()
+		} else {
+			return fmt.Errorf("client_profiles key %q must be an IP address or CIDR", clientIP)
 		}
+		if _, exists := seenClientNetworks[normalized]; exists {
+			return fmt.Errorf("duplicate client profile network %q", normalized)
+		}
+		seenClientNetworks[normalized] = struct{}{}
 		if _, exists := c.Profiles[profileID]; !exists {
 			return fmt.Errorf("client %q references unknown profile %q", clientIP, profileID)
 		}
