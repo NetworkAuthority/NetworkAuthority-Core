@@ -39,7 +39,9 @@ jobs:
 
       - name: Format check
         working-directory: source
-        run: test -z "$(gofmt -l .)"
+        run: |
+          gofmt -l . | tee /tmp/gofmt-files
+          test ! -s /tmp/gofmt-files
 
       - name: Run tests
         working-directory: source
