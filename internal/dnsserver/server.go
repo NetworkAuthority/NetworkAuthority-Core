@@ -18,19 +18,19 @@ import (
 )
 
 type Handler struct {
-	upstreams     []string
-	network       string
-	timeout       time.Duration
-	rules         filtering.Rules
-	profileRules  map[string]filtering.Rules
+	upstreams      []string
+	network        string
+	timeout        time.Duration
+	rules          filtering.Rules
+	profileRules   map[string]filtering.Rules
 	clientProfiles map[string]string
-	cache         *cache.Cache
-	logger        *log.Logger
-	semaphore     chan struct{}
-	nextUpstream  atomic.Uint64
-	queries       atomic.Uint64
-	blocked       atomic.Uint64
-	cacheHits     atomic.Uint64
+	cache          *cache.Cache
+	logger         *log.Logger
+	semaphore      chan struct{}
+	nextUpstream   atomic.Uint64
+	queries        atomic.Uint64
+	blocked        atomic.Uint64
+	cacheHits      atomic.Uint64
 	upstreamErrors atomic.Uint64
 }
 
@@ -205,7 +205,8 @@ func NewHealthHandler(handler *Handler) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("{\"status\":\"ok\",\"service\":\"networkauthority-core\"}\n"))
+		_, _ = w.Write([]byte("{"status":"ok","service":"networkauthority-core"}
+"))
 	})
 	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -219,4 +220,3 @@ func NewHealthHandler(handler *Handler) http.Handler {
 	})
 	return mux
 }
-
