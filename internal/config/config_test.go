@@ -21,7 +21,10 @@ func TestValidateRejectsBadUpstreamAndProfile(t *testing.T) {
 		{"bad upstream port", func(c *Config) { c.Upstream = "9.9.9.9:99999" }},
 		{"missing upstream host", func(c *Config) { c.Upstream = ":53" }},
 		{"unknown client profile", func(c *Config) { c.ClientProfiles = map[string]string{"192.0.2.1": "missing"} }},
-		{"invalid client address", func(c *Config) { c.Profiles = map[string]Profile{"home": {}}; c.ClientProfiles = map[string]string{"not-an-ip": "home"} }},
+		{"invalid client address", func(c *Config) {
+			c.Profiles = map[string]Profile{"home": {}}
+			c.ClientProfiles = map[string]string{"not-an-ip": "home"}
+		}},
 		{"invalid domain", func(c *Config) { c.BlockedDomains = []string{"bad domain"} }},
 		{"cache size", func(c *Config) { c.CacheMaxEntries = 0 }},
 	}
@@ -38,8 +41,8 @@ func TestValidateRejectsBadUpstreamAndProfile(t *testing.T) {
 
 func TestLoadRejectsUnknownFieldsAndTrailingJSON(t *testing.T) {
 	for name, body := range map[string]string{
-		"unknown":  `{"listen":"127.0.0.1:5353","unexpected":true}`,
-		"trailing": `{"listen":"127.0.0.1:5353"} {}`,
+		"unknown":  "{\"listen\":\"127.0.0.1:5353\",\"unexpected\":true}",
+		"trailing": "{\"listen\":\"127.0.0.1:5353\"} {}",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.json")
