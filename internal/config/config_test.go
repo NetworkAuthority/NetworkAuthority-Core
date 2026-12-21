@@ -85,6 +85,10 @@ func TestEncryptedUpstreamTransportIsAccepted(t *testing.T) {
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("unencrypted HTTP upstream should be rejected")
 	}
+	cfg.Upstream = "https://dns.google:99999/dns-query"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("out-of-range HTTPS upstream port should be rejected")
+	}
 }
 
 func TestCategoryReferencesMustExist(t *testing.T) {
