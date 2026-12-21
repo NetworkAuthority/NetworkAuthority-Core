@@ -124,15 +124,19 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 
 	var response *dns.Msg
 	var lastErr error
+	attemptTimeout := h.timeout / time.Duration(len(h.upstreams))
+	if attemptTimeout < 100*time.Millisecond {
+		attemptTimeout = 100 * time.Millisecond
+	}
 	start := int(h.nextUpstream.Add(1)-1) % len(h.upstreams)
 	for offset := 0; offset < len(h.upstreams); offset++ {
 		upstream := h.upstreams[(start+offset)%len(h.upstreams)]
-		client := &dns.Client{Net: h.network, Timeout: h.timeout}
+		client := &dns.Client{Net: h.network, Timeout: attemptTimeout}
 		if h.network == "tcp-tls" {
 			host, _, _ := net.SplitHostPort(upstream)
 			client.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
 		}
-		attemptCtx, cancel := context.WithTimeout(context.Background(), h.timeout)
+		attemptCtx, cancel := context.WithTimeout(context.Background(), attemptTimeout)
 		answer, _, err := client.ExchangeContext(attemptCtx, req, upstream)
 		cancel()
 		if err == nil && answer != nil {
