@@ -47,7 +47,7 @@ func main() {
 	if cfg.HealthListen != "" {
 		health = &http.Server{
 			Addr:              cfg.HealthListen,
-			Handler:           dnsserver.NewHealthHandler(),
+			Handler:           dnsserver.NewHealthHandler(handler),
 			ReadHeaderTimeout: 5 * time.Second,
 		}
 		go func() {
