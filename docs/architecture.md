@@ -34,7 +34,7 @@ Profiles currently select by client source IP. This works only when the resolver
 - Forwarding resolver only; not a full recursive resolver.
 - No DNSSEC validation.
 - No DoQ listener.
-- No encrypted upstream transport.
+- Upstream transport supports UDP, TCP, and certificate-verified DNS-over-TLS; DNS-over-HTTPS upstream transport is not yet implemented.
 - No robust device identity or profile selection behind NAT/proxies.
 - No hot reload or signed remote configuration distribution.
 - No category feeds, schedules, or policy groups beyond domain rules.
