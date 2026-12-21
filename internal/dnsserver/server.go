@@ -131,6 +131,7 @@ func buildRuntimeConfig(cfg config.Config) *runtimeConfig {
 	}
 	return state
 }
+
 func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	h.serveDNS(w, req, "")
 }
