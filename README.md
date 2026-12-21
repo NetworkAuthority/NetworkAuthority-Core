@@ -13,6 +13,7 @@ The open-source DNS data plane powering NetworkAuthority. It is designed to keep
 - Atomic policy/upstream reloads through a loopback-only admin endpoint.
 - Bounded in-memory LRU response cache with TTL expiry and DNSSEC-mode-aware cache keys.
 - JSON configuration with strict unknown-field rejection and validation.
+- Per-client token-bucket rate limiting with bounded client state.
 - Local health endpoint and JSON request counters.
 - Graceful shutdown, automated tests, race-enabled CI, and static analysis.
 
@@ -54,7 +55,7 @@ DoH and DoT are optional. Set `doh_listen` and/or `dot_listen`, and provide a va
 }
 ```
 
-Terminate TLS with a trusted certificate for the DNS hostname clients will use. Do not commit private keys to this repository. For internet-facing deployments, use a reverse proxy or hardened TLS setup, rate limits, monitoring, and firewall rules.
+Terminate TLS with a trusted certificate for the DNS hostname clients will use. Do not commit private keys to this repository. For internet-facing deployments, use a reverse proxy or hardened TLS setup, the built-in rate limits, monitoring, and firewall rules.
 
 ## Profiles
 
