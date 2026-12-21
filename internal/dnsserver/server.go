@@ -2,49 +2,106 @@ package dnsserver
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"log"
+	"net"
 	"net/http"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/cache"
 	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/config"
 	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/filtering"
 	"github.com/miekg/dns"
 )
 
 type Handler struct {
-	upstream string
-	network  string
-	timeout  time.Duration
-	rules    filtering.Rules
-	logger   *log.Logger
+	upstreams     []string
+	network       string
+	timeout       time.Duration
+	rules         filtering.Rules
+	profileRules  map[string]filtering.Rules
+	clientProfiles map[string]string
+	cache         *cache.Cache
+	logger        *log.Logger
+	nextUpstream  atomic.Uint64
+	queries       atomic.Uint64
+	blocked       atomic.Uint64
+	cacheHits     atomic.Uint64
+	upstreamErrors atomic.Uint64
+}
+
+type Statistics struct {
+	Queries        uint64 `json:"queries"`
+	Blocked        uint64 `json:"blocked"`
+	CacheHits      uint64 `json:"cache_hits"`
+	UpstreamErrors uint64 `json:"upstream_errors"`
 }
 
 func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 	if logger == nil {
 		logger = log.Default()
 	}
-	return &Handler{
-		upstream: cfg.Upstream,
-		network:  cfg.UpstreamNetwork,
-		timeout:  time.Duration(cfg.TimeoutSeconds) * time.Second,
-		rules:    filtering.New(cfg.BlockedDomains, cfg.AllowedDomains),
-		logger:   logger,
+	handler := &Handler{
+		upstreams:      cfg.EffectiveUpstreams(),
+		network:        cfg.UpstreamNetwork,
+		timeout:        time.Duration(cfg.TimeoutSeconds) * time.Second,
+		rules:          filtering.New(cfg.BlockedDomains, cfg.AllowedDomains),
+		profileRules:   make(map[string]filtering.Rules, len(cfg.Profiles)),
+		clientProfiles: make(map[string]string, len(cfg.ClientProfiles)),
+		logger:         logger,
 	}
+	for id, profile := range cfg.Profiles {
+		blocked := append(append([]string(nil), cfg.BlockedDomains...), profile.BlockedDomains...)
+		allowed := append(append([]string(nil), cfg.AllowedDomains...), profile.AllowedDomains...)
+		handler.profileRules[id] = filtering.New(blocked, allowed)
+	}
+	for client, profile := range cfg.ClientProfiles {
+		ip := net.ParseIP(client)
+		if ip != nil {
+			handler.clientProfiles[ip.String()] = profile
+		}
+	}
+	if cfg.CacheEnabled {
+		handler.cache = cache.New(cfg.CacheMaxEntries)
+	}
+	return handler
 }
 
 func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
-	if len(req.Question) == 0 {
+	h.queries.Add(1)
+	if req == nil || req.Opcode != dns.OpcodeQuery || len(req.Question) != 1 {
+		if req != nil {
+			writeError(w, req, dns.RcodeFormatError)
+		}
+		return
+	}
+	question := req.Question[0]
+	if !dns.IsFqdn(question.Name) || len(question.Name) > 255 {
 		writeError(w, req, dns.RcodeFormatError)
 		return
 	}
 
-	for _, question := range req.Question {
-		if h.rules.IsBlocked(question.Name) {
-			response := new(dns.Msg)
-			response.SetRcode(req, dns.RcodeNameError)
-			response.Authoritative = true
+	rules := h.rulesForClient(w.RemoteAddr())
+	if rules.IsBlocked(question.Name) {
+		h.blocked.Add(1)
+		response := new(dns.Msg)
+		response.SetRcode(req, dns.RcodeNameError)
+		response.Authoritative = true
+		if err := w.WriteMsg(response); err != nil {
+			h.logger.Printf("write blocked response: %v", err)
+		}
+		return
+	}
+
+	if h.cache != nil {
+		if response, ok := h.cache.Get(req); ok {
+			h.cacheHits.Add(1)
 			if err := w.WriteMsg(response); err != nil {
-				h.logger.Printf("write blocked response: %v", err)
+				h.logger.Printf("write cached response: %v", err)
 			}
 			return
 		}
@@ -52,16 +109,65 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), h.timeout)
 	defer cancel()
-
 	client := &dns.Client{Net: h.network, Timeout: h.timeout}
-	response, _, err := client.ExchangeContext(ctx, req, h.upstream)
-	if err != nil {
-		h.logger.Printf("upstream query failed for %q: %v", req.Question[0].Name, err)
+	var response *dns.Msg
+	var lastErr error
+	start := int(h.nextUpstream.Add(1)-1) % len(h.upstreams)
+	for offset := 0; offset < len(h.upstreams); offset++ {
+		upstream := h.upstreams[(start+offset)%len(h.upstreams)]
+		answer, _, err := client.ExchangeContext(ctx, req, upstream)
+		if err == nil && answer != nil {
+			response = answer
+			break
+		}
+		if err == nil {
+			err = errors.New("upstream returned an empty response")
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	if response == nil {
+		h.upstreamErrors.Add(1)
+		h.logger.Printf("all upstreams failed for %q: %v", question.Name, lastErr)
 		writeError(w, req, dns.RcodeServerFailure)
 		return
 	}
+	if h.cache != nil {
+		h.cache.Set(req, response)
+	}
 	if err := w.WriteMsg(response); err != nil {
 		h.logger.Printf("write upstream response: %v", err)
+	}
+}
+
+func (h *Handler) rulesForClient(remote net.Addr) filtering.Rules {
+	if remote == nil {
+		return h.rules
+	}
+	host, _, err := net.SplitHostPort(remote.String())
+	if err != nil {
+		host = remote.String()
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	if ip == nil {
+		return h.rules
+	}
+	profileID := h.clientProfiles[ip.String()]
+	if profileID == "" {
+		return h.rules
+	}
+	if rules, exists := h.profileRules[profileID]; exists {
+		return rules
+	}
+	return h.rules
+}
+
+func (h *Handler) Statistics() Statistics {
+	return Statistics{
+		Queries: h.queries.Load(), Blocked: h.blocked.Load(),
+		CacheHits: h.cacheHits.Load(), UpstreamErrors: h.upstreamErrors.Load(),
 	}
 }
 
@@ -71,7 +177,7 @@ func writeError(w dns.ResponseWriter, req *dns.Msg, code int) {
 	_ = w.WriteMsg(response)
 }
 
-func NewHealthHandler() http.Handler {
+func NewHealthHandler(handler *Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -83,5 +189,24 @@ func NewHealthHandler() http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("{\"status\":\"ok\",\"service\":\"networkauthority-core\"}\n"))
 	})
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		stats := handler.Statistics()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(stats)
+	})
 	return mux
+}
+
+func ParsePort(address string) int {
+	_, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return 0
+	}
+	value, _ := strconv.Atoi(port)
+	return value
 }
