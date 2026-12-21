@@ -1,14 +1,33 @@
 {
   "listen": "127.0.0.1:5353",
   "upstream": "9.9.9.9:53",
+  "upstreams": [
+    "9.9.9.9:53",
+    "149.112.112.112:53"
+  ],
   "upstream_network": "udp",
   "health_listen": "127.0.0.1:8080",
   "timeout_seconds": 4,
+  "cache_enabled": true,
+  "cache_max_entries": 10000,
   "blocked_domains": [
     "ads.example",
     "tracker.example"
   ],
   "allowed_domains": [
     "trusted.ads.example"
-  ]
+  ],
+  "profiles": {
+    "family": {
+      "blocked_domains": [
+        "social.example"
+      ],
+      "allowed_domains": [
+        "education.social.example"
+      ]
+    }
+  },
+  "client_profiles": {
+    "192.0.2.25": "family"
+  }
 }
