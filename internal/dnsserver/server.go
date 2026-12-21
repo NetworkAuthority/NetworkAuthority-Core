@@ -26,6 +26,7 @@ type Handler struct {
 	clientProfiles map[string]string
 	cache         *cache.Cache
 	logger        *log.Logger
+	semaphore     chan struct{}
 	nextUpstream  atomic.Uint64
 	queries       atomic.Uint64
 	blocked       atomic.Uint64
@@ -44,6 +45,10 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 	if logger == nil {
 		logger = log.Default()
 	}
+	maxConcurrent := cfg.MaxConcurrentQueries
+	if maxConcurrent < 1 {
+		maxConcurrent = 1024
+	}
 	handler := &Handler{
 		upstreams:      cfg.EffectiveUpstreams(),
 		network:        cfg.UpstreamNetwork,
@@ -52,7 +57,7 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 		profileRules:   make(map[string]filtering.Rules, len(cfg.Profiles)),
 		clientProfiles: make(map[string]string, len(cfg.ClientProfiles)),
 		logger:         logger,
-		semaphore:      make(chan struct{}, cfg.MaxConcurrentQueries),
+		semaphore:      make(chan struct{}, maxConcurrent),
 	}
 	for id, profile := range cfg.Profiles {
 		blocked := append(append([]string(nil), cfg.BlockedDomains...), profile.BlockedDomains...)
