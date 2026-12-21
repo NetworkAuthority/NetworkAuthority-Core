@@ -3,6 +3,7 @@ package cache
 import (
 	"container/list"
 	"sync"
+	"strconv"
 	"time"
 
 	"github.com/miekg/dns"
@@ -121,9 +122,14 @@ func cacheKey(message *dns.Msg) (string, bool) {
 	if opt := message.IsEdns0(); opt != nil {
 		do = opt.Do()
 	}
+	if opt := message.IsEdns0(); opt != nil && len(opt.Option) > 0 {
+		return "", false
+	}
 	return dns.CanonicalName(question.Name) + "|" +
-		string(rune(question.Qtype)) + "|" + string(rune(question.Qclass)) +
-		"|" + boolString(message.CheckingDisabled) + "|" + boolString(do), true
+		strconv.Itoa(int(question.Qtype)) + "|" + strconv.Itoa(int(question.Qclass)) +
+		"|" + boolString(message.RecursionDesired) + "|" +
+		boolString(message.CheckingDisabled) + "|" + boolString(message.AuthenticatedData) +
+		"|" + boolString(do), true
 }
 
 func responseTTL(message *dns.Msg) (uint32, bool) {
