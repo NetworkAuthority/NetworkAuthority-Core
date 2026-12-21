@@ -60,7 +60,7 @@ Profiles are selected by the source IP observed by the DNS listener. Add a profi
 
 ## Configuration
 
-See [config.example.json](config.example.json). Configuration is validated before listeners start, and unknown JSON properties are rejected to catch spelling mistakes. Policy, upstream, profile, and device-token changes can be applied without restarting by sending `POST http://127.0.0.1:8080/admin/reload` from the local machine. The reload endpoint rejects non-loopback clients. Listener addresses and TLS certificate paths require a process restart.
+See [config.example.json](config.example.json). Configuration is validated before listeners start, and unknown JSON properties are rejected to catch spelling mistakes. `blocklist_files` and `allowlist_files` accept local files containing plain domains, hosts-file entries, and supported Adblock `||domain^` rules. `@@||domain^` exceptions in blocklists become allow rules. Relative paths are resolved from the configuration file's directory; each rule file is limited to 16 MiB. Remote feed downloading and automatic scheduled refresh are not implemented yet. Policy, upstream, profile, and device-token changes can be applied without restarting by sending `POST http://127.0.0.1:8080/admin/reload` from the local machine. The reload endpoint rejects non-loopback clients. Listener addresses and TLS certificate paths require a process restart.
 
 ## Project boundaries
 
