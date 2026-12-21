@@ -205,8 +205,9 @@ func NewHealthHandler(handler *Handler) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("{"status":"ok","service":"networkauthority-core"}
-"))
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"status": "ok", "service": "networkauthority-core",
+		})
 	})
 	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
