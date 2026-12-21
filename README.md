@@ -69,7 +69,7 @@ See [config.example.json](config.example.json). Configuration is validated befor
 
 This repository owns DNS request processing and policy evaluation. The static website and management dashboard will be hosted separately on GitHub Pages; account management, profile editing, device enrollment, and configuration distribution belong to a separate control-plane service.
 
-See [docs/architecture.md](docs/architecture.md) for system boundaries and the completion roadmap.
+See [docs/architecture.md](docs/architecture.md) for system boundaries and the completion roadmap. For container deployment, see [docs/deployment.md](docs/deployment.md), `Dockerfile`, and `docker-compose.yml`.
 
 ## Contributing
 
