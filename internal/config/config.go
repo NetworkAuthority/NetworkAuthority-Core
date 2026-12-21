@@ -120,13 +120,19 @@ func (c Config) Validate() error {
 	if err := validateAddress(c.Listen, true); err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	if strings.TrimSpace(c.HealthListen) != "" {
+	if c.HealthListen != "" {
+		if strings.TrimSpace(c.HealthListen) == "" {
+			return errors.New("health_listen cannot contain only whitespace")
+		}
 		if err := validateAddress(c.HealthListen, true); err != nil {
 			return fmt.Errorf("health_listen: %w", err)
 		}
 	}
 	for field, address := range map[string]string{"doh_listen": c.DoHListen, "dot_listen": c.DoTListen} {
-		if strings.TrimSpace(address) != "" {
+		if address != "" {
+			if strings.TrimSpace(address) == "" {
+				return fmt.Errorf("%s cannot contain only whitespace", field)
+			}
 			if err := validateAddress(address, true); err != nil {
 				return fmt.Errorf("%s: %w", field, err)
 			}
