@@ -133,16 +133,16 @@ func buildRuntimeConfig(cfg config.Config) *runtimeConfig {
 }
 
 func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
-	h.serveDNS(w, req, "")
+	h.serveDNS(w, req, "", "")
 }
 
-func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID string) {
+func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID, identityKey string) {
 	h.queries.Add(1)
 	if req == nil {
 		return
 	}
 	state := h.runtime.Load()
-	if !state.limiter.Allow(rateLimitKey(w.RemoteAddr(), profileID)) {
+	if !state.limiter.Allow(rateLimitKey(w.RemoteAddr(), profileID, identityKey)) {
 		h.rateLimited.Add(1)
 		writeError(w, req, dns.RcodeRefused)
 		return
@@ -338,18 +338,18 @@ func categoryDomains(selected []string, categories map[string][]string) []string
 	return domains
 }
 
-func (h *Handler) resolveDoHAuthorization(header string) (string, bool) {
+func (h *Handler) resolveDoHAuthorization(header string) (string, string, bool) {
 	if strings.TrimSpace(header) == "" {
-		return "", true
+		return "", "", true
 	}
 	parts := strings.Fields(header)
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-		return "", false
+		return "", "", false
 	}
 	state := h.runtime.Load()
 	digest := sha256.Sum256([]byte(parts[1]))
 	profileID, exists := state.deviceTokens[hex.EncodeToString(digest[:])]
-	return profileID, exists
+	return profileID, "token:" + hex.EncodeToString(digest[:]), exists
 }
 
 func isLoopbackRemote(remote string) bool {
@@ -361,7 +361,10 @@ func isLoopbackRemote(remote string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func rateLimitKey(remote net.Addr, profileID string) string {
+func rateLimitKey(remote net.Addr, profileID, identityKey string) string {
+	if identityKey != "" {
+		return identityKey
+	}
 	if profileID != "" {
 		return "profile:" + profileID
 	}
