@@ -1,0 +1,14 @@
+{
+  "listen": "127.0.0.1:5353",
+  "upstream": "9.9.9.9:53",
+  "upstream_network": "udp",
+  "health_listen": "127.0.0.1:8080",
+  "timeout_seconds": 4,
+  "blocked_domains": [
+    "ads.example",
+    "tracker.example"
+  ],
+  "allowed_domains": [
+    "trusted.ads.example"
+  ]
+}
