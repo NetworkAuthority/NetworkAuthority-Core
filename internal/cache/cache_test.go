@@ -79,7 +79,6 @@ func TestCacheSeparatesEDNSDNSSECMode(t *testing.T) {
 	}
 }
 
-
 func TestNegativeCacheUsesSOAMinimumAndRequiresSOA(t *testing.T) {
 	request := new(dns.Msg)
 	request.SetQuestion("missing.example.", dns.TypeA)
@@ -93,7 +92,7 @@ func TestNegativeCacheUsesSOAMinimumAndRequiresSOA(t *testing.T) {
 	negative := new(dns.Msg)
 	negative.SetRcode(request, dns.RcodeNameError)
 	negative.Ns = []dns.RR{&dns.SOA{
-		Hdr: dns.RR_Header{Name: "example.", Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 300},
+		Hdr:    dns.RR_Header{Name: "example.", Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 300},
 		Minttl: 45,
 	}}
 	if ttl, ok := responseTTL(negative); !ok || ttl != 45 {
@@ -107,7 +106,7 @@ func TestNoDataCacheUsesSOAMinimum(t *testing.T) {
 	response := new(dns.Msg)
 	response.SetReply(request)
 	response.Ns = []dns.RR{&dns.SOA{
-		Hdr: dns.RR_Header{Name: "example.", Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 120},
+		Hdr:    dns.RR_Header{Name: "example.", Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 120},
 		Minttl: 30,
 	}}
 	if ttl, ok := responseTTL(response); !ok || ttl != 30 {
