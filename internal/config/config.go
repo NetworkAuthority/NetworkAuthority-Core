@@ -125,15 +125,15 @@ func (c Config) Validate() error {
 			return fmt.Errorf("health_listen: %w", err)
 		}
 	}
-	if err := validateListenerConflicts(c); err != nil {
-		return err
-	}
 	for field, address := range map[string]string{"doh_listen": c.DoHListen, "dot_listen": c.DoTListen} {
 		if strings.TrimSpace(address) != "" {
 			if err := validateAddress(address, true); err != nil {
 				return fmt.Errorf("%s: %w", field, err)
 			}
 		}
+	}
+	if err := validateListenerConflicts(c); err != nil {
+		return err
 	}
 	if c.DoHListen != "" || c.DoTListen != "" {
 		if strings.TrimSpace(c.TLSCertFile) == "" || strings.TrimSpace(c.TLSKeyFile) == "" {
