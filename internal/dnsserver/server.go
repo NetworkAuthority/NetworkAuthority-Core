@@ -23,8 +23,8 @@ import (
 )
 
 type clientNetworkProfile struct {
-	network  *net.IPNet
-	profileID string
+	network    *net.IPNet
+	profileID  string
 	prefixBits int
 }
 
