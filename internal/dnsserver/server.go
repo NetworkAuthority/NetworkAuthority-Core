@@ -17,6 +17,7 @@ import (
 	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/cache"
 	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/config"
 	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/filtering"
+	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/ratelimit"
 	"github.com/miekg/dns"
 )
 
@@ -30,6 +31,7 @@ type runtimeConfig struct {
 	deviceTokens   map[string]string
 	cache          *cache.Cache
 	semaphore      chan struct{}
+	limiter        *ratelimit.Limiter
 }
 
 type Handler struct {
@@ -40,6 +42,7 @@ type Handler struct {
 	blocked        atomic.Uint64
 	cacheHits      atomic.Uint64
 	upstreamErrors atomic.Uint64
+	rateLimited    atomic.Uint64
 }
 
 type Statistics struct {
@@ -47,6 +50,7 @@ type Statistics struct {
 	Blocked        uint64 `json:"blocked"`
 	CacheHits      uint64 `json:"cache_hits"`
 	UpstreamErrors uint64 `json:"upstream_errors"`
+	RateLimited    uint64 `json:"rate_limited"`
 }
 
 func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
@@ -85,6 +89,7 @@ func buildRuntimeConfig(cfg config.Config) *runtimeConfig {
 		clientProfiles: make(map[string]string, len(cfg.ClientProfiles)),
 		deviceTokens:   make(map[string]string, len(cfg.DeviceTokens)),
 		semaphore:      make(chan struct{}, maxConcurrent),
+		limiter:        ratelimit.New(cfg.RateLimitPerSecond, cfg.RateLimitBurst, cfg.RateLimitMaxClients),
 	}
 	for id, profile := range cfg.Profiles {
 		blocked := append(append([]string(nil), globalBlocked...), profile.BlockedDomains...)
@@ -114,6 +119,11 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID string) {
 	h.queries.Add(1)
 	state := h.runtime.Load()
+	if !state.limiter.Allow(rateLimitKey(w.RemoteAddr(), profileID)) {
+		h.rateLimited.Add(1)
+		writeError(w, req, dns.RcodeRefused)
+		return
+	}
 	select {
 	case state.semaphore <- struct{}{}:
 		defer func() { <-state.semaphore }()
@@ -234,6 +244,7 @@ func (h *Handler) Statistics() Statistics {
 	return Statistics{
 		Queries: h.queries.Load(), Blocked: h.blocked.Load(),
 		CacheHits: h.cacheHits.Load(), UpstreamErrors: h.upstreamErrors.Load(),
+		RateLimited: h.rateLimited.Load(),
 	}
 }
 
@@ -320,4 +331,21 @@ func isLoopbackRemote(remote string) bool {
 	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	return ip != nil && ip.IsLoopback()
+}
+
+func rateLimitKey(remote net.Addr, profileID string) string {
+	if profileID != "" {
+		return "profile:" + profileID
+	}
+	if remote == nil {
+		return "unknown"
+	}
+	host, _, err := net.SplitHostPort(remote.String())
+	if err != nil {
+		host = remote.String()
+	}
+	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+		return ip.String()
+	}
+	return remote.String()
 }
