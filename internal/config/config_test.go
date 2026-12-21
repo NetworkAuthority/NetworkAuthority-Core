@@ -27,6 +27,8 @@ func TestValidateRejectsBadUpstreamAndProfile(t *testing.T) {
 		}},
 		{"invalid domain", func(c *Config) { c.BlockedDomains = []string{"bad domain"} }},
 		{"cache size", func(c *Config) { c.CacheMaxEntries = 0 }},
+		{"whitespace health listener", func(c *Config) { c.HealthListen = "   " }},
+		{"whitespace DoH listener", func(c *Config) { c.DoHListen = "   " }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
