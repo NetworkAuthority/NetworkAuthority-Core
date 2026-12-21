@@ -17,7 +17,7 @@ func TestCacheStoresCopiesAndExpires(t *testing.T) {
 	response.SetReply(request)
 	response.Answer = []dns.RR{&dns.A{
 		Hdr: dns.RR_Header{Name: "example.com.", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 30},
-		A: []byte{192, 0, 2, 1},
+		A:   []byte{192, 0, 2, 1},
 	}}
 	if !c.Set(request, response) {
 		t.Fatal("expected cache insertion")
