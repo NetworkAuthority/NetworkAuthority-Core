@@ -5,18 +5,30 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
+	"strconv"
 	"strings"
 )
 
+type Profile struct {
+	BlockedDomains []string `json:"blocked_domains"`
+	AllowedDomains []string `json:"allowed_domains"`
+}
+
 type Config struct {
-	Listen          string   `json:"listen"`
-	Upstream        string   `json:"upstream"`
-	UpstreamNetwork string   `json:"upstream_network"`
-	HealthListen    string   `json:"health_listen"`
-	TimeoutSeconds  int      `json:"timeout_seconds"`
-	BlockedDomains  []string `json:"blocked_domains"`
-	AllowedDomains  []string `json:"allowed_domains"`
+	Listen          string             `json:"listen"`
+	Upstream        string             `json:"upstream"`
+	Upstreams       []string           `json:"upstreams,omitempty"`
+	UpstreamNetwork string             `json:"upstream_network"`
+	HealthListen    string             `json:"health_listen"`
+	TimeoutSeconds  int                `json:"timeout_seconds"`
+	CacheEnabled    bool               `json:"cache_enabled"`
+	CacheMaxEntries int                `json:"cache_max_entries"`
+	BlockedDomains  []string           `json:"blocked_domains"`
+	AllowedDomains  []string           `json:"allowed_domains"`
+	Profiles        map[string]Profile `json:"profiles,omitempty"`
+	ClientProfiles  map[string]string  `json:"client_profiles,omitempty"`
 }
 
 func Defaults() Config {
@@ -26,6 +38,8 @@ func Defaults() Config {
 		UpstreamNetwork: "udp",
 		HealthListen:    "127.0.0.1:8080",
 		TimeoutSeconds:  4,
+		CacheEnabled:    true,
+		CacheMaxEntries: 10000,
 	}
 }
 
@@ -41,7 +55,7 @@ func Load(path string) (Config, error) {
 	}
 	defer file.Close()
 
-	decoder := json.NewDecoder(file)
+	decoder := json.NewDecoder(io.LimitReader(file, 4<<20))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("decode config: %w", err)
@@ -58,18 +72,107 @@ func Load(path string) (Config, error) {
 	return cfg, nil
 }
 
-func (c Config) Validate() error {
-	if strings.TrimSpace(c.Listen) == "" {
-		return errors.New("listen address is required")
+func (c Config) EffectiveUpstreams() []string {
+	if len(c.Upstreams) > 0 {
+		return append([]string(nil), c.Upstreams...)
 	}
-	if strings.TrimSpace(c.Upstream) == "" {
-		return errors.New("upstream address is required")
+	if c.Upstream == "" {
+		return nil
+	}
+	return []string{c.Upstream}
+}
+
+func (c Config) Validate() error {
+	if err := validateAddress(c.Listen, true); err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+	if strings.TrimSpace(c.HealthListen) != "" {
+		if err := validateAddress(c.HealthListen, true); err != nil {
+			return fmt.Errorf("health_listen: %w", err)
+		}
 	}
 	if c.UpstreamNetwork != "udp" && c.UpstreamNetwork != "tcp" {
 		return errors.New("upstream_network must be either udp or tcp")
 	}
+	upstreams := c.EffectiveUpstreams()
+	if len(upstreams) == 0 {
+		return errors.New("at least one upstream resolver is required")
+	}
+	seen := make(map[string]struct{}, len(upstreams))
+	for _, upstream := range upstreams {
+		if err := validateAddress(upstream, false); err != nil {
+			return fmt.Errorf("invalid upstream %q: %w", upstream, err)
+		}
+		if _, exists := seen[upstream]; exists {
+			return fmt.Errorf("duplicate upstream resolver %q", upstream)
+		}
+		seen[upstream] = struct{}{}
+	}
 	if c.TimeoutSeconds < 1 || c.TimeoutSeconds > 60 {
 		return errors.New("timeout_seconds must be between 1 and 60")
+	}
+	if c.CacheEnabled && (c.CacheMaxEntries < 1 || c.CacheMaxEntries > 1000000) {
+		return errors.New("cache_max_entries must be between 1 and 1000000 when caching is enabled")
+	}
+	for profileID, profile := range c.Profiles {
+		if strings.TrimSpace(profileID) == "" {
+			return errors.New("profile identifiers cannot be empty")
+		}
+		if err := validateDomains(profile.BlockedDomains); err != nil {
+			return fmt.Errorf("profile %q blocked_domains: %w", profileID, err)
+		}
+		if err := validateDomains(profile.AllowedDomains); err != nil {
+			return fmt.Errorf("profile %q allowed_domains: %w", profileID, err)
+		}
+	}
+	for clientIP, profileID := range c.ClientProfiles {
+		if net.ParseIP(clientIP) == nil {
+			return fmt.Errorf("client_profiles key %q must be an IP address", clientIP)
+		}
+		if _, exists := c.Profiles[profileID]; !exists {
+			return fmt.Errorf("client %q references unknown profile %q", clientIP, profileID)
+		}
+	}
+	if err := validateDomains(c.BlockedDomains); err != nil {
+		return fmt.Errorf("blocked_domains: %w", err)
+	}
+	if err := validateDomains(c.AllowedDomains); err != nil {
+		return fmt.Errorf("allowed_domains: %w", err)
+	}
+	return nil
+}
+
+func validateAddress(address string, allowEmptyHost bool) error {
+	host, port, err := net.SplitHostPort(strings.TrimSpace(address))
+	if err != nil {
+		return errors.New("must be a host:port address")
+	}
+	if host == "" && !allowEmptyHost {
+		return errors.New("host is required")
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return errors.New("port must be between 1 and 65535")
+	}
+	return nil
+}
+
+func validateDomains(domains []string) error {
+	for _, domain := range domains {
+		name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
+		if name == "" || len(name) > 253 || strings.ContainsAny(name, " /\\\t\r\n") {
+			return fmt.Errorf("invalid domain %q", domain)
+		}
+		for _, label := range strings.Split(name, ".") {
+			if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+				return fmt.Errorf("invalid domain %q", domain)
+			}
+			for _, ch := range label {
+				if !(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-') {
+					return fmt.Errorf("invalid domain %q: use ASCII letters, digits, and hyphens", domain)
+				}
+			}
+		}
 	}
 	return nil
 }
