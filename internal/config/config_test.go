@@ -77,8 +77,13 @@ func TestEncryptedUpstreamTransportIsAccepted(t *testing.T) {
 		t.Fatalf("tcp-tls should validate: %v", err)
 	}
 	cfg.UpstreamNetwork = "https"
+	cfg.Upstream = "https://dns.google/dns-query"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("HTTPS upstream should validate: %v", err)
+	}
+	cfg.Upstream = "http://dns.google/dns-query"
 	if err := cfg.Validate(); err == nil {
-		t.Fatal("unsupported upstream transport should be rejected")
+		t.Fatal("unencrypted HTTP upstream should be rejected")
 	}
 }
 
