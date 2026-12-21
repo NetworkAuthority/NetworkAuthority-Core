@@ -92,3 +92,20 @@ func TestCategoryReferencesMustExist(t *testing.T) {
 		t.Fatal("unknown profile category should be rejected")
 	}
 }
+
+func TestDeviceTokenMustReferenceAProfileAndUseSHA256Hex(t *testing.T) {
+	cfg := Defaults()
+	cfg.Profiles = map[string]Profile{"home": {}}
+	cfg.DeviceTokens = map[string]string{strings.Repeat("a", 64): "home"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid device token hash should validate: %v", err)
+	}
+	cfg.DeviceTokens = map[string]string{"not-a-hash": "home"}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("invalid device token hash should be rejected")
+	}
+	cfg.DeviceTokens = map[string]string{strings.Repeat("b", 64): "missing"}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("unknown profile should be rejected")
+	}
+}
