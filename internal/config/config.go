@@ -225,6 +225,7 @@ func (c Config) Validate() error {
 			return fmt.Errorf("client %q references unknown profile %q", clientIP, profileID)
 		}
 	}
+	seenTokenHashes := make(map[string]struct{}, len(c.DeviceTokens))
 	for tokenHash, profileID := range c.DeviceTokens {
 		if len(tokenHash) != 64 {
 			return errors.New("device_tokens keys must be SHA-256 hex digests")
@@ -232,6 +233,11 @@ func (c Config) Validate() error {
 		if _, err := hex.DecodeString(tokenHash); err != nil {
 			return fmt.Errorf("device token hash %q is not valid hexadecimal", tokenHash)
 		}
+		normalizedHash := strings.ToLower(tokenHash)
+		if _, exists := seenTokenHashes[normalizedHash]; exists {
+			return errors.New("device_tokens contains duplicate normalized SHA-256 hashes")
+		}
+		seenTokenHashes[normalizedHash] = struct{}{}
 		if _, exists := c.Profiles[profileID]; !exists {
 			return fmt.Errorf("device token references unknown profile %q", profileID)
 		}
