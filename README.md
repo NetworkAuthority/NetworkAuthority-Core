@@ -1,26 +1,24 @@
 # NetworkAuthority Core
 
-The open-source DNS resolution and filtering engine powering NetworkAuthority.
+The open-source DNS data plane powering NetworkAuthority. It is designed to keep resolving with its last loaded configuration independently of the website and management control plane.
 
-NetworkAuthority Core is designed as an independent DNS data plane: the resolver continues using its last loaded configuration even when the management dashboard is unavailable.
-
-## Current status
-
-**Early development — not production-ready.**
-
-The first foundation release includes:
+## Current capabilities
 
 - DNS forwarding over UDP and TCP.
-- Configurable upstream resolver.
-- JSON configuration with validation.
-- Domain block rules with exact and subdomain matching.
-- Allow rules that take precedence over block rules.
-- NXDOMAIN responses for blocked names.
-- A local HTTP health endpoint.
-- Graceful shutdown.
-- Automated tests and GitHub Actions CI.
+- Optional DNS-over-HTTPS (DoH, RFC 8484) and DNS-over-TLS (DoT) listeners.
+- Configurable upstream resolver pool with bounded sequential failover.
+- Exact-domain and subdomain block/allow rules; allow rules take precedence.
+- Per-client-IP profile policy selection for directly connected clients.
+- Bounded in-memory LRU response cache with TTL expiry and DNSSEC-mode-aware cache keys.
+- JSON configuration with strict unknown-field rejection and validation.
+- Local health endpoint and JSON request counters.
+- Graceful shutdown, automated tests, race-enabled CI, and static analysis.
 
-Not implemented yet: DoH, DoT, DoQ, recursive resolution, DNSSEC validation, caching, per-device profile identification, distributed configuration, query analytics, and the management API.
+## Explicitly not production-ready yet
+
+The project is still in active development. It does not currently implement recursive resolution, DNSSEC validation, DNS-over-QUIC (DoQ), encrypted upstream transport, automatic configuration reload/distribution, authenticated device enrollment, category feeds, schedules, persistent analytics, or a management API. The current profile selector uses the source IP seen by the DNS listener; it is not a secure device identity mechanism across arbitrary NAT, proxies, or encrypted transports.
+
+Do not expose this resolver as a public open resolver. The default example binds to loopback. Public deployment requires additional abuse controls, monitoring, capacity planning, hardened network policy, and a security review.
 
 ## Requirements
 
@@ -29,34 +27,50 @@ Not implemented yet: DoH, DoT, DoQ, recursive resolution, DNSSEC validation, cac
 ## Quick start
 
 1. Copy `config.example.json` to `config.json`.
-2. Adjust the listen address and upstream resolver.
+2. Adjust the listener and upstream addresses.
 3. Run:
 
 ```sh
 go mod tidy
-go test ./...
+go test -race ./...
+go vet ./...
 go run ./cmd/resolver -config config.json
 ```
 
-The example listens on `127.0.0.1:5353` and exposes health at `http://127.0.0.1:8080/healthz`. It is intended for local development. It is not a public DNS deployment configuration.
+The example listens on `127.0.0.1:5353` for UDP/TCP and exposes health at `http://127.0.0.1:8080/healthz`. Metrics are available at `http://127.0.0.1:8080/metrics`. This is a local-development configuration.
+
+## Encrypted DNS listeners
+
+DoH and DoT are optional. Set `doh_listen` and/or `dot_listen`, and provide a valid certificate and private key using `tls_cert_file` and `tls_key_file`. For example:
+
+```json
+{
+  "doh_listen": "127.0.0.1:8443",
+  "dot_listen": "127.0.0.1:853",
+  "tls_cert_file": "certs/server.crt",
+  "tls_key_file": "certs/server.key"
+}
+```
+
+Terminate TLS with a trusted certificate for the DNS hostname clients will use. Do not commit private keys to this repository. For internet-facing deployments, use a reverse proxy or hardened TLS setup, rate limits, monitoring, and firewall rules.
+
+## Profiles
+
+Profiles are selected by the source IP observed by the DNS listener. Add a profile under `profiles`, then map a client address under `client_profiles`. Profile rules are combined with global rules; allow rules take precedence over block rules. IP mapping is intended for controlled networks where the resolver sees each client's actual address. A shared NAT address cannot distinguish devices behind it.
 
 ## Configuration
 
-See [config.example.json](config.example.json) for all supported settings. Unknown JSON properties are rejected to catch typos early.
+See [config.example.json](config.example.json). Configuration is validated before listeners start, and unknown JSON properties are rejected to catch spelling mistakes.
 
-## Project principles
+## Project boundaries
 
-- Free and open source.
-- Privacy by default; query logging is not enabled in this foundation.
-- Keep DNS request processing independent from the dashboard.
-- Prefer small, testable components and explicit configuration.
-- Never claim production readiness before security and reliability work is complete.
+This repository owns DNS request processing and policy evaluation. The static website and management dashboard will be hosted separately on GitHub Pages; account management, profile editing, device enrollment, and configuration distribution belong to a separate control-plane service.
+
+See [docs/architecture.md](docs/architecture.md) for system boundaries and the completion roadmap.
 
 ## Contributing
 
 Run `gofmt -w .`, `go test -race ./...`, and `go vet ./...` before submitting changes.
-
-See [docs/architecture.md](docs/architecture.md) for the system boundaries and roadmap.
 
 ## License
 
