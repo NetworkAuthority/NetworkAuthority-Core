@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
-	"time"
 	"testing"
+	"time"
 
 	"github.com/NetworkAuthority/NetworkAuthority-Core/internal/config"
 	"github.com/miekg/dns"
