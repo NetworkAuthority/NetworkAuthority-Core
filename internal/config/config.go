@@ -125,6 +125,9 @@ func (c Config) Validate() error {
 			return fmt.Errorf("health_listen: %w", err)
 		}
 	}
+	if err := validateListenerConflicts(c); err != nil {
+		return err
+	}
 	for field, address := range map[string]string{"doh_listen": c.DoHListen, "dot_listen": c.DoTListen} {
 		if strings.TrimSpace(address) != "" {
 			if err := validateAddress(address, true); err != nil {
@@ -301,4 +304,43 @@ func validateCategoryRefs(selected []string, categories map[string][]string) err
 		}
 	}
 	return nil
+}
+
+func validateListenerConflicts(c Config) error {
+	listeners := []struct {
+		name    string
+		address string
+	}{
+		{name: "listen", address: c.Listen},
+		{name: "health_listen", address: c.HealthListen},
+		{name: "doh_listen", address: c.DoHListen},
+		{name: "dot_listen", address: c.DoTListen},
+	}
+	for i := 0; i < len(listeners); i++ {
+		if strings.TrimSpace(listeners[i].address) == "" {
+			continue
+		}
+		hostA, portA, _ := net.SplitHostPort(listeners[i].address)
+		for j := i + 1; j < len(listeners); j++ {
+			if strings.TrimSpace(listeners[j].address) == "" {
+				continue
+			}
+			hostB, portB, _ := net.SplitHostPort(listeners[j].address)
+			if portA == portB && listenerHostsOverlap(hostA, hostB) {
+				return fmt.Errorf("%s and %s cannot share the same TCP port and address", listeners[i].name, listeners[j].name)
+			}
+		}
+	}
+	return nil
+}
+
+func listenerHostsOverlap(hostA, hostB string) bool {
+	if hostA == hostB || hostA == "" || hostB == "" ||
+		hostA == "0.0.0.0" || hostB == "0.0.0.0" ||
+		hostA == "::" || hostB == "::" {
+		return true
+	}
+	ipA := net.ParseIP(hostA)
+	ipB := net.ParseIP(hostB)
+	return ipA != nil && ipB != nil && ipA.Equal(ipB)
 }
