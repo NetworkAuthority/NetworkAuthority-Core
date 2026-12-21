@@ -6,7 +6,7 @@ The open-source DNS data plane powering NetworkAuthority. It is designed to keep
 
 - DNS forwarding over UDP and TCP.
 - Optional DNS-over-HTTPS (DoH, RFC 8484) and DNS-over-TLS (DoT) listeners.
-- Configurable upstream resolver pool with bounded sequential failover.
+- Configurable upstream resolver pool with bounded sequential failover over UDP, TCP, or certificate-verified DNS-over-TLS.
 - Exact-domain and subdomain block/allow rules; allow rules take precedence.
 - Per-client-IP profile policy selection for directly connected clients.
 - Bounded in-memory LRU response cache with TTL expiry and DNSSEC-mode-aware cache keys.
