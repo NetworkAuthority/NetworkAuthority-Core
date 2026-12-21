@@ -278,3 +278,27 @@ func TestDNSRateLimitRejectsExcessRequests(t *testing.T) {
 		t.Fatalf("rate limited = %d, want 1", got)
 	}
 }
+
+func TestCIDRProfilesUseLongestPrefix(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Profiles = map[string]config.Profile{
+		"family": {BlockedDomains: []string{"family.example"}},
+		"school": {BlockedDomains: []string{"school.example"}},
+	}
+	cfg.ClientProfiles = map[string]string{
+		"192.0.2.0/24":  "family",
+		"192.0.2.64/26": "school",
+	}
+	handler := NewHandler(cfg, log.New(discardWriter{}, "", 0))
+	state := handler.runtime.Load()
+
+	if !rulesForClient(state, testAddr("192.0.2.70:53000"), "").IsBlocked("school.example.") {
+		t.Fatal("more-specific /26 profile should win")
+	}
+	if rulesForClient(state, testAddr("192.0.2.70:53000"), "").IsBlocked("family.example.") {
+		t.Fatal("less-specific /24 profile should not win for a /26 client")
+	}
+	if !rulesForClient(state, testAddr("192.0.2.10:53000"), "").IsBlocked("family.example.") {
+		t.Fatal("client outside /26 should use /24 profile")
+	}
+}
