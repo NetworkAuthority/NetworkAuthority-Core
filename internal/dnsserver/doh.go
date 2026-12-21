@@ -24,6 +24,13 @@ func NewDoHHandler(handler *Handler) http.Handler {
 			return
 		}
 
+		profileID, validToken := handler.resolveDoHAuthorization(r.Header.Get("Authorization"))
+		if !validToken {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "invalid device token", http.StatusUnauthorized)
+			return
+		}
+
 		var packet []byte
 		var err error
 		if r.Method == http.MethodGet {
@@ -59,7 +66,7 @@ func NewDoHHandler(handler *Handler) http.Handler {
 			return
 		}
 		writer := &httpDNSWriter{response: w, request: r}
-		handler.ServeDNS(writer, request)
+		handler.serveDNS(writer, request, profileID)
 	})
 }
 
