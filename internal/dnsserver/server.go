@@ -201,11 +201,11 @@ func (h *Handler) rulesForClient(remote net.Addr, profileID string) filtering.Ru
 	if ip == nil {
 		return h.rules
 	}
-	profileID := h.clientProfiles[ip.String()]
-	if profileID == "" {
+	clientProfileID := h.clientProfiles[ip.String()]
+	if clientProfileID == "" {
 		return h.rules
 	}
-	if rules, exists := h.profileRules[profileID]; exists {
+	if rules, exists := h.profileRules[clientProfileID]; exists {
 		return rules
 	}
 	return h.rules
