@@ -161,3 +161,35 @@ func TestMalformedQuestionReturnsFormatError(t *testing.T) {
 		t.Fatalf("expected FORMERR, got %#v", recorder.message)
 	}
 }
+
+func TestCategoryRulesApplyToProfiles(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Categories = map[string][]string{
+		"social": {"social.example"},
+		"games":  {"games.example"},
+	}
+	cfg.Profiles = map[string]config.Profile{
+		"family": {
+			BlockedCategories: []string{"social"},
+			AllowedCategories: []string{"games"},
+		},
+	}
+	cfg.ClientProfiles = map[string]string{"192.0.2.77": "family"}
+	handler := NewHandler(cfg, log.New(discardWriter{}, "", 0))
+
+	blocked := new(dns.Msg)
+	blocked.SetQuestion("chat.social.example.", dns.TypeA)
+	blockedWriter := &recordingWriter{remote: testAddr("192.0.2.77:53000")}
+	handler.ServeDNS(blockedWriter, blocked)
+	if blockedWriter.message == nil || blockedWriter.message.Rcode != dns.RcodeNameError {
+		t.Fatalf("expected category block, got %#v", blockedWriter.message)
+	}
+
+	allowed := new(dns.Msg)
+	allowed.SetQuestion("games.example.", dns.TypeA)
+	allowedWriter := &recordingWriter{remote: testAddr("192.0.2.77:53000")}
+	handler.ServeDNS(allowedWriter, allowed)
+	if allowedWriter.message != nil && allowedWriter.message.Rcode == dns.RcodeNameError {
+		t.Fatal("allowed category should not be blocked")
+	}
+}
