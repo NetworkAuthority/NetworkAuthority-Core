@@ -50,19 +50,23 @@ func NewHandler(cfg config.Config, logger *log.Logger) *Handler {
 	if maxConcurrent < 1 {
 		maxConcurrent = 1024
 	}
+	globalBlocked := append(append([]string(nil), cfg.BlockedDomains...), categoryDomains(cfg.BlockedCategories, cfg.Categories)...)
+	globalAllowed := append(append([]string(nil), cfg.AllowedDomains...), categoryDomains(cfg.AllowedCategories, cfg.Categories)...)
 	handler := &Handler{
 		upstreams:      cfg.EffectiveUpstreams(),
 		network:        cfg.UpstreamNetwork,
 		timeout:        time.Duration(cfg.TimeoutSeconds) * time.Second,
-		rules:          filtering.New(cfg.BlockedDomains, cfg.AllowedDomains),
+		rules:          filtering.New(globalBlocked, globalAllowed),
 		profileRules:   make(map[string]filtering.Rules, len(cfg.Profiles)),
 		clientProfiles: make(map[string]string, len(cfg.ClientProfiles)),
 		logger:         logger,
 		semaphore:      make(chan struct{}, maxConcurrent),
 	}
 	for id, profile := range cfg.Profiles {
-		blocked := append(append([]string(nil), cfg.BlockedDomains...), profile.BlockedDomains...)
-		allowed := append(append([]string(nil), cfg.AllowedDomains...), profile.AllowedDomains...)
+		blocked := append(append([]string(nil), globalBlocked...), profile.BlockedDomains...)
+		blocked = append(blocked, categoryDomains(profile.BlockedCategories, cfg.Categories)...)
+		allowed := append(append([]string(nil), globalAllowed...), profile.AllowedDomains...)
+		allowed = append(allowed, categoryDomains(profile.AllowedCategories, cfg.Categories)...)
 		handler.profileRules[id] = filtering.New(blocked, allowed)
 	}
 	for client, profile := range cfg.ClientProfiles {
@@ -229,4 +233,12 @@ func NewHealthHandler(handler *Handler) http.Handler {
 		_ = json.NewEncoder(w).Encode(stats)
 	})
 	return mux
+}
+
+func categoryDomains(selected []string, categories map[string][]string) []string {
+	var domains []string
+	for _, category := range selected {
+		domains = append(domains, categories[category]...)
+	}
+	return domains
 }
