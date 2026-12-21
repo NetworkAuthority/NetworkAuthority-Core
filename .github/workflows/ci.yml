@@ -50,3 +50,7 @@ jobs:
       - name: Vet
         working-directory: source
         run: go vet ./...
+
+      - name: Build Docker image
+        working-directory: source
+        run: docker build --tag networkauthority-core:test .
