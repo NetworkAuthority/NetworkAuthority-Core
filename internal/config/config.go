@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -35,6 +36,9 @@ type Config struct {
 	CacheEnabled         bool                `json:"cache_enabled"`
 	CacheMaxEntries      int                 `json:"cache_max_entries"`
 	MaxConcurrentQueries int                 `json:"max_concurrent_queries"`
+	RateLimitPerSecond   float64             `json:"rate_limit_per_second"`
+	RateLimitBurst       int                 `json:"rate_limit_burst"`
+	RateLimitMaxClients  int                 `json:"rate_limit_max_clients"`
 	BlockedDomains       []string            `json:"blocked_domains"`
 	AllowedDomains       []string            `json:"allowed_domains"`
 	Categories           map[string][]string `json:"categories,omitempty"`
@@ -57,6 +61,9 @@ func Defaults() Config {
 		CacheEnabled:         true,
 		CacheMaxEntries:      10000,
 		MaxConcurrentQueries: 1024,
+		RateLimitPerSecond:   50,
+		RateLimitBurst:       100,
+		RateLimitMaxClients:  10000,
 	}
 }
 
@@ -158,6 +165,16 @@ func (c Config) Validate() error {
 	}
 	if c.MaxConcurrentQueries < 1 || c.MaxConcurrentQueries > 100000 {
 		return errors.New("max_concurrent_queries must be between 1 and 100000")
+	}
+	if math.IsNaN(c.RateLimitPerSecond) || math.IsInf(c.RateLimitPerSecond, 0) ||
+		c.RateLimitPerSecond < 0 || c.RateLimitPerSecond > 10000 {
+		return errors.New("rate_limit_per_second must be between 0 and 10000")
+	}
+	if c.RateLimitBurst < 1 || c.RateLimitBurst > 100000 {
+		return errors.New("rate_limit_burst must be between 1 and 100000")
+	}
+	if c.RateLimitMaxClients < 1 || c.RateLimitMaxClients > 1000000 {
+		return errors.New("rate_limit_max_clients must be between 1 and 1000000")
 	}
 	for category, domains := range c.Categories {
 		if strings.TrimSpace(category) == "" {
