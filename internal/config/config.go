@@ -184,8 +184,7 @@ func validateAddress(address string, allowEmptyHost bool) error {
 func validateDomains(domains []string) error {
 	for _, domain := range domains {
 		name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
-		if name == "" || len(name) > 253 || strings.ContainsAny(name, " /\	
-") {
+		if name == "" || len(name) > 253 {
 			return fmt.Errorf("invalid domain %q", domain)
 		}
 		for _, label := range strings.Split(name, ".") {
