@@ -29,7 +29,7 @@ func loadRuleFiles(cfg *Config, baseDir string) error {
 		}
 	}
 	for _, path := range cfg.AllowlistFiles {
-		allowed, _, err := readDomainList(resolvePath(baseDir, path), false)
+		_, allowed, err := readDomainList(resolvePath(baseDir, path), false)
 		if err != nil {
 			return fmt.Errorf("load allowlist %q: %w", path, err)
 		}
