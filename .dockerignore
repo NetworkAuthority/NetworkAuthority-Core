@@ -1,0 +1,15 @@
+.git
+.github
+**/*.pem
+**/*.key
+**/*.crt
+config.json
+config.docker.json
+.env*
+secrets/
+*.p12
+*.pfx
+lists/
+certs/
+*.log
+coverage/
