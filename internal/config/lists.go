@@ -87,12 +87,10 @@ func readDomainList(path string, exceptionsToAllow bool) ([]string, []string, er
 			if err := validateDomains([]string{domain}); err != nil {
 				return nil, nil, fmt.Errorf("line %d: %w", lineNumber, err)
 			}
-			if isException && exceptionsToAllow {
-				allowed = addUnique(allowed, allowedSeen, domain)
-			} else if exceptionsToAllow {
+			if exceptionsToAllow && !isException {
 				blocked = addUnique(blocked, blockedSeen, domain)
 			} else {
-				allowed = appendUnique(allowed, domain)
+				allowed = addUnique(allowed, allowedSeen, domain)
 			}
 			if len(blocked)+len(allowed) > maxRuleEntries {
 				return nil, nil, errors.New("rule file contains too many domain entries")
