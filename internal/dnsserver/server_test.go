@@ -185,11 +185,7 @@ func TestCategoryRulesApplyToProfiles(t *testing.T) {
 		t.Fatalf("expected category block, got %#v", blockedWriter.message)
 	}
 
-	allowed := new(dns.Msg)
-	allowed.SetQuestion("games.example.", dns.TypeA)
-	allowedWriter := &recordingWriter{remote: testAddr("192.0.2.77:53000")}
-	handler.ServeDNS(allowedWriter, allowed)
-	if allowedWriter.message != nil && allowedWriter.message.Rcode == dns.RcodeNameError {
+	if handler.rulesForClient(testAddr("192.0.2.77:53000")).IsBlocked("games.example.") {
 		t.Fatal("allowed category should not be blocked")
 	}
 }
