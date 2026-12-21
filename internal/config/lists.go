@@ -58,6 +58,8 @@ func readDomainList(path string, exceptionsToAllow bool) ([]string, []string, er
 	}
 
 	var blocked, allowed []string
+	blockedSeen := make(map[string]struct{})
+	allowedSeen := make(map[string]struct{})
 	scanner := bufio.NewScanner(strings.NewReader(string(data)))
 	scanner.Buffer(make([]byte, 4096), 64*1024)
 	lineNumber := 0
@@ -86,9 +88,9 @@ func readDomainList(path string, exceptionsToAllow bool) ([]string, []string, er
 				return nil, nil, fmt.Errorf("line %d: %w", lineNumber, err)
 			}
 			if isException && exceptionsToAllow {
-				allowed = appendUnique(allowed, domain)
+				allowed = addUnique(allowed, allowedSeen, domain)
 			} else if exceptionsToAllow {
-				blocked = appendUnique(blocked, domain)
+				blocked = addUnique(blocked, blockedSeen, domain)
 			} else {
 				allowed = appendUnique(allowed, domain)
 			}
@@ -157,4 +159,12 @@ func appendUnique(destination []string, values ...string) []string {
 		seen[value] = struct{}{}
 	}
 	return destination
+}
+
+func addUnique(destination []string, seen map[string]struct{}, value string) []string {
+	if _, exists := seen[value]; exists {
+		return destination
+	}
+	seen[value] = struct{}{}
+	return append(destination, value)
 }
