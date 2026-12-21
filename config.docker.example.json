@@ -26,10 +26,6 @@
   "profiles": {},
   "client_profiles": {},
   "device_tokens": {},
-  "blocklist_files": [
-    "lists/blocklist.txt"
-  ],
-  "allowlist_files": [
-    "lists/allowlist.txt"
-  ]
+  "blocklist_files": [],
+  "allowlist_files": []
 }
