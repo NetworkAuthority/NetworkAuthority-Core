@@ -66,22 +66,14 @@ func TestAllowedDomainIsForwarded(t *testing.T) {
 }
 
 type recordingWriter struct {
+	dns.ResponseWriter
 	message *dns.Msg
 }
 
-func (w *recordingWriter) LocalAddr() net.Addr       { return testAddr("local") }
-func (w *recordingWriter) RemoteAddr() net.Addr      { return testAddr("remote") }
-func (w *recordingWriter) WriteMsg(msg *dns.Msg) error    { w.message = msg; return nil }
-func (w *recordingWriter) Write([]byte) (int, error) { return 0, nil }
-func (w *recordingWriter) Close() error              { return nil }
-func (w *recordingWriter) TsigStatus() error         { return nil }
-func (w *recordingWriter) TsigTimersOnly(bool)       {}
-func (w *recordingWriter) Hijack()                   {}
-
-type testAddr string
-
-func (a testAddr) Network() string { return string(a) }
-func (a testAddr) String() string { return string(a) }
+func (w *recordingWriter) WriteMsg(msg *dns.Msg) error {
+	w.message = msg
+	return nil
+}
 
 type discardWriter struct{}
 
