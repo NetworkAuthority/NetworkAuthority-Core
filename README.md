@@ -19,7 +19,7 @@ The open-source DNS data plane powering NetworkAuthority. It is designed to keep
 
 ## Explicitly not production-ready yet
 
-The project is still in active development. It does not currently implement recursive resolution, DNSSEC validation, DNS-over-QUIC (DoQ), DNS-over-QUIC upstream transport, authenticated device enrollment, remote category-feed refresh, schedules, persistent analytics, or a management API. Classic DNS and DoT profile selection still relies on source IP; DoH bearer tokens provide per-device identity only for DoH clients. There is no signed remote configuration distribution yet.
+The project is still in active development. It does not currently implement recursive resolution, DNSSEC validation, DNS-over-QUIC (DoQ) listeners or upstream transport, authenticated device enrollment, remote category-feed refresh, schedules, persistent analytics, or a management API. Classic DNS and DoT profile selection still relies on source IP; DoH bearer tokens provide per-device identity only for DoH clients. There is no signed remote configuration distribution yet.
 
 Do not expose this resolver as a public open resolver. The default example binds to loopback. Public deployment requires additional abuse controls, monitoring, capacity planning, hardened network policy, and a security review.
 
@@ -56,6 +56,8 @@ DoH and DoT are optional. Set `doh_listen` and/or `dot_listen`, and provide a va
 ```
 
 Terminate TLS with a trusted certificate for the DNS hostname clients will use. Do not commit private keys to this repository. For internet-facing deployments, use a reverse proxy or hardened TLS setup, the built-in rate limits, monitoring, and firewall rules.
+
+For encrypted upstream forwarding, set `upstream_network` to `"https"` and use an HTTPS DNS endpoint as `upstream` (for example, `https://cloudflare-dns.com/dns-query`). The client validates the upstream TLS certificate and only accepts DNS wire-format responses.
 
 ## Profiles
 
