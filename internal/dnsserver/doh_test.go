@@ -134,6 +134,7 @@ func TestDoHRateLimitBucketsArePerDeviceToken(t *testing.T) {
 	hashB := sha256.Sum256([]byte(tokenB))
 	cfg := config.Defaults()
 	cfg.Profiles = map[string]config.Profile{"home": {}}
+	cfg.BlockedDomains = []string{"blocked.example"}
 	cfg.DeviceTokens = map[string]string{
 		hex.EncodeToString(hashA[:]): "home",
 		hex.EncodeToString(hashB[:]): "home",
@@ -144,7 +145,7 @@ func TestDoHRateLimitBucketsArePerDeviceToken(t *testing.T) {
 
 	send := func(token string) int {
 		query := new(dns.Msg)
-		query.SetQuestion("example.com.", dns.TypeA)
+		query.SetQuestion("blocked.example.", dns.TypeA)
 		packet, err := query.Pack()
 		if err != nil {
 			t.Fatal(err)
@@ -163,13 +164,13 @@ func TestDoHRateLimitBucketsArePerDeviceToken(t *testing.T) {
 		}
 		return message.Rcode
 	}
-	if got := send(tokenA); got != dns.RcodeServerFailure {
-		t.Fatalf("first token A query rcode = %d, want upstream SERVFAIL", got)
+	if got := send(tokenA); got != dns.RcodeNameError {
+		t.Fatalf("first token A query rcode = %d, want NXDOMAIN", got)
 	}
 	if got := send(tokenA); got != dns.RcodeRefused {
 		t.Fatalf("second token A query rcode = %d, want REFUSED", got)
 	}
-	if got := send(tokenB); got != dns.RcodeServerFailure {
-		t.Fatalf("first token B query rcode = %d, want upstream SERVFAIL", got)
+	if got := send(tokenB); got != dns.RcodeNameError {
+		t.Fatalf("first token B query rcode = %d, want NXDOMAIN", got)
 	}
 }
