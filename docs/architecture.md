@@ -8,10 +8,10 @@ NetworkAuthority Core is the DNS data plane. It accepts client DNS requests, eva
 
 1. A client sends a DNS question over UDP or TCP. Optional DoH and DoT listeners feed the same DNS handler.
 2. The handler applies a bounded per-client token-bucket rate limit, then validates the DNS opcode and question count.
-3. The source IP is mapped to a configured profile when a mapping exists.
+3. The source IP is mapped to a configured profile for UDP/TCP/DoT; DoH bearer tokens can select a profile and provide per-device rate-limit identity.
 4. Global and profile block/allow rules are evaluated. Allow rules take precedence; blocked names receive NXDOMAIN.
 5. A bounded in-memory LRU cache is checked. Entries are keyed by question and relevant DNS flags, exclude EDNS options that may alter answers, and expire using response TTLs.
-6. Cache misses are forwarded to an upstream pool. The pool rotates its starting resolver and attempts each configured upstream with an independent timeout.
+6. Cache misses are forwarded to an upstream pool. The pool rotates its starting resolver and attempts configured upstreams within a bounded total timeout.
 7. The response is returned to the client and eligible responses are cached.
 
 ## Listeners
@@ -38,7 +38,7 @@ Profiles can be selected by exact client IP or CIDR for UDP, TCP, and DoT client
 - UDP/TCP/DoT profiles still use source IP; bearer-token identity is currently available only for DoH.
 - No signed remote configuration distribution.
 - Built-in rate limits are basic abuse controls, not a substitute for edge DDoS protection or capacity planning.
-- Loopback-only local configuration reload is supported; signed remote configuration distribution is not.
+- Loopback-only local configuration reload is supported; listener and TLS changes still require restart.
 - Category identifiers and local category domain sets are supported; automatic remote category-feed refresh and schedules are not implemented.
 - Metrics are in-memory counters, not persistent analytics.
 - No management API, accounts, or device enrollment.
@@ -48,9 +48,9 @@ Profiles can be selected by exact client IP or CIDR for UDP, TCP, and DoT client
 1. **Resolver correctness:** protocol validation, upstream response validation, bounded failover, robust caching, and comprehensive tests.
 2. **Policy engine:** categories, rule sources, profile isolation, schedules, and efficient matching.
 3. **Encrypted transports:** complete DoH/DoT behavior, DoQ evaluation, TLS hardening, and encrypted upstream options.
-4. **Operational reliability:** hot reload, config snapshots, observability, rate/resource controls, and deployment automation.
-5. **Security and release readiness:** fuzzing, race testing, load testing, security review, documented recovery, and supported deployment configurations.
+4. **Operational reliability:** signed remote config snapshots, persistent observability, rate/resource controls beyond the built-in baseline, and deployment automation.
+5. **Security and release readiness:** fuzzing, load testing, external security review, documented recovery, and supported deployment configurations.
 
 ## Deployment safety
 
-The sample binds to loopback and a high port for local development. Do not expose an unauthenticated open resolver to the public internet. Before public use, add network-level access controls, abuse prevention, rate limiting, monitoring, capacity planning, and a security review. This project is not yet production-ready.
+The sample binds to loopback and a high port for local development. Do not expose an unauthenticated open resolver to the public internet. Before public use, add network-level access controls, edge abuse prevention, monitoring, capacity planning, and a security review. The built-in rate limiter is only one layer of protection. This project is not yet production-ready.
