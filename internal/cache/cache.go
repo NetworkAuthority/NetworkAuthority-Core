@@ -150,9 +150,7 @@ func setTTL(message *dns.Msg, ttl uint32) {
 	for _, section := range [][]dns.RR{message.Answer, message.Ns, message.Extra} {
 		for _, record := range section {
 			if record != nil && record.Header().Rrtype != dns.TypeOPT {
-				if record.Header().Trtype != 0 {
-					record.Header().Ttl = ttl
-				}
+				record.Header().Ttl = ttl
 			}
 		}
 	}
