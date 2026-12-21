@@ -187,7 +187,7 @@ func TestCategoryRulesApplyToProfiles(t *testing.T) {
 		t.Fatalf("expected category block, got %#v", blockedWriter.message)
 	}
 
-	if handler.rulesForClient(testAddr("192.0.2.77:53000"), "").IsBlocked("games.example.") {
+	if rulesForClient(handler.runtime.Load(), testAddr("192.0.2.77:53000"), "").IsBlocked("games.example.") {
 		t.Fatal("allowed category should not be blocked")
 	}
 }
