@@ -35,8 +35,9 @@ Profiles can be selected by client source IP for UDP, TCP, and DoT clients. DoH 
 - No DNSSEC validation.
 - No DoQ listener.
 - Upstream transport supports UDP, TCP, and certificate-verified DNS-over-TLS; DNS-over-HTTPS upstream transport is not yet implemented.
-- No robust device identity or profile selection behind NAT/proxies.
-- No hot reload or signed remote configuration distribution.
+- UDP/TCP/DoT profiles still use source IP; bearer-token identity is currently available only for DoH.
+- No signed remote configuration distribution.
+- Loopback-only local configuration reload is supported; signed remote configuration distribution is not.
 - Category identifiers and local category domain sets are supported; automatic remote category-feed refresh and schedules are not implemented.
 - Metrics are in-memory counters, not persistent analytics.
 - No management API, accounts, or device enrollment.
