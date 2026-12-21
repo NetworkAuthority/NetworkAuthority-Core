@@ -82,7 +82,10 @@ func (h *Handler) UpdateConfig(cfg config.Config) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
-	h.runtime.Store(buildRuntimeConfig(cfg))
+	previous := h.runtime.Swap(buildRuntimeConfig(cfg))
+	if previous != nil && previous.httpsClient != nil {
+		previous.httpsClient.CloseIdleConnections()
+	}
 	return nil
 }
 
