@@ -1,12 +1,15 @@
 package dnsserver
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
+	"mime"
 	"log"
 	"net"
 	"net/http"
@@ -40,6 +43,7 @@ type runtimeConfig struct {
 	cache          *cache.Cache
 	semaphore      chan struct{}
 	limiter        *ratelimit.Limiter
+	httpsClient    *http.Client
 }
 
 type Handler struct {
@@ -99,6 +103,7 @@ func buildRuntimeConfig(cfg config.Config) *runtimeConfig {
 		deviceTokens:   make(map[string]string, len(cfg.DeviceTokens)),
 		semaphore:      make(chan struct{}, maxConcurrent),
 		limiter:        ratelimit.New(cfg.RateLimitPerSecond, cfg.RateLimitBurst, cfg.RateLimitMaxClients),
+		httpsClient:    newDoHUpstreamClient(),
 	}
 	for id, profile := range cfg.Profiles {
 		blocked := append(append([]string(nil), globalBlocked...), profile.BlockedDomains...)
@@ -199,13 +204,8 @@ func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID, identi
 	start := int(h.nextUpstream.Add(1)-1) % len(state.upstreams)
 	for offset := 0; offset < len(state.upstreams); offset++ {
 		upstream := state.upstreams[(start+offset)%len(state.upstreams)]
-		client := &dns.Client{Net: state.network, Timeout: attemptTimeout}
-		if state.network == "tcp-tls" {
-			host, _, _ := net.SplitHostPort(upstream)
-			client.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
-		}
 		attemptCtx, cancel := context.WithTimeout(context.Background(), attemptTimeout)
-		answer, _, err := client.ExchangeContext(attemptCtx, req, upstream)
+		answer, err := exchangeUpstream(attemptCtx, req, upstream, state.network, attemptTimeout, state.httpsClient)
 		cancel()
 		if err == nil && answer != nil {
 			if !answer.Response || answer.Id != req.Id || len(answer.Question) != 1 ||
@@ -379,4 +379,91 @@ func rateLimitKey(remote net.Addr, profileID, identityKey string) string {
 		return ip.String()
 	}
 	return remote.String()
+}
+
+func newDoHUpstreamClient() *http.Client {
+	transport := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   10,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ResponseHeaderTimeout: 5 * time.Second,
+		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
+	}
+	return &http.Client{
+		Transport: transport,
+		CheckRedirect: func(request *http.Request, via []*http.Request) error {
+			if len(via) >= 3 || len(via) > 0 &&
+				(!strings.EqualFold(request.URL.Scheme, "https") ||
+					!strings.EqualFold(request.URL.Host, via[0].URL.Host)) {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
+	}
+}
+
+func exchangeUpstream(
+	ctx context.Context,
+	request *dns.Msg,
+	upstream, network string,
+	timeout time.Duration,
+	httpsClient *http.Client,
+) (*dns.Msg, error) {
+	if network == "https" {
+		return exchangeDoHUpstream(ctx, request, upstream, httpsClient)
+	}
+	client := &dns.Client{Net: network, Timeout: timeout}
+	if network == "tcp-tls" {
+		host, _, err := net.SplitHostPort(upstream)
+		if err != nil {
+			return nil, err
+		}
+		client.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
+	}
+	answer, _, err := client.ExchangeContext(ctx, request, upstream)
+	return answer, err
+}
+
+func exchangeDoHUpstream(ctx context.Context, request *dns.Msg, endpoint string, client *http.Client) (*dns.Msg, error) {
+	if client == nil {
+		return nil, errors.New("HTTPS upstream client is unavailable")
+	}
+	packet, err := request.Pack()
+	if err != nil {
+		return nil, fmt.Errorf("pack DoH upstream query: %w", err)
+	}
+	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(packet))
+	if err != nil {
+		return nil, fmt.Errorf("create DoH upstream request: %w", err)
+	}
+	httpRequest.Header.Set("Content-Type", "application/dns-message")
+	httpRequest.Header.Set("Accept", "application/dns-message")
+	response, err := client.Do(httpRequest)
+	if err != nil {
+		return nil, fmt.Errorf("send DoH upstream request: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("DoH upstream returned HTTP %d", response.StatusCode)
+	}
+	mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if err != nil || !strings.EqualFold(mediaType, "application/dns-message") {
+		return nil, errors.New("DoH upstream returned an invalid content type")
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, 65536))
+	if err != nil {
+		return nil, fmt.Errorf("read DoH upstream response: %w", err)
+	}
+	if len(body) == 0 || len(body) > 65535 {
+		return nil, errors.New("DoH upstream response size is invalid")
+	}
+	answer := new(dns.Msg)
+	if err := answer.Unpack(body); err != nil {
+		return nil, fmt.Errorf("unpack DoH upstream response: %w", err)
+	}
+	return answer, nil
 }
