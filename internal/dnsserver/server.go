@@ -118,6 +118,9 @@ func (h *Handler) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 
 func (h *Handler) serveDNS(w dns.ResponseWriter, req *dns.Msg, profileID string) {
 	h.queries.Add(1)
+	if req == nil {
+		return
+	}
 	state := h.runtime.Load()
 	if !state.limiter.Allow(rateLimitKey(w.RemoteAddr(), profileID)) {
 		h.rateLimited.Add(1)
